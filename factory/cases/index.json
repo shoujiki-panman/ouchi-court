@@ -1,0 +1,45 @@
+[
+  {
+    "id": "20261205-easq",
+    "opened": "2026-12-05T15:40:35.853Z",
+    "report": "[探査] 360px の topics 画面で wrap-1char: #topicBack — 最後の「る」だけが 2 行目に折り返し「← もどる」",
+    "screen": "topics",
+    "widths": "360",
+    "target": {
+      "width": 360,
+      "screen": "topics",
+      "kind": "wrap-1char",
+      "target": "#topicBack",
+      "detail": "最後の「る」だけが 2 行目に折り返し",
+      "text": "← もどる"
+    },
+    "status": "released",
+    "rounds": 1,
+    "driver": "external",
+    "branch": "factory/20261205-easq",
+    "before": [
+      {
+        "width": 360,
+        "screen": "topics",
+        "kind": "wrap-1char",
+        "target": "#topicBack",
+        "detail": "最後の「る」だけが 2 行目に折り返し",
+        "text": "← もどる"
+      },
+      {
+        "width": 360,
+        "screen": "topics",
+        "kind": "wrap-1char",
+        "target": "#shuffle",
+        "detail": "最後の「題」だけが 2 行目に折り返し",
+        "text": "🔀 ほかのお題"
+      }
+    ],
+    "closed": "2026-12-05T15:43:55.321Z",
+    "commit": "6be72e2",
+    "pr": null,
+    "files": [
+      "public/index.html"
+    ]
+  }
+]
