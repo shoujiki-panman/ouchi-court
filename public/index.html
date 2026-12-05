@@ -420,6 +420,17 @@
     #soloScore { gap: 6px; padding: 2px 10px; font-size: .78rem; }
     #soloScore small { display: none; }
   }
+  /* スマホの最初の画面：同じ「おうち裁判」の二重表示と、まだ押せない小ボタンを消し、カードを画面いっぱいに（12/6） */
+  @media (max-width: 560px) {
+    body:has(#intro:not(.hide)) header { display: none; }
+    body:has(#intro:not(.hide)) .controls.small { display: none; }
+    body:has(#intro:not(.hide)) #stage { height: calc(100dvh - 76px); min-height: 520px; max-height: none; margin-top: 4px; }
+    #intro { gap: 14px; }
+    #intro #solo, #intro #open { width: min(100%, 320px); box-sizing: border-box; transform: none; }
+    #intro #solo { padding: 16px 12px; font-size: 1.25rem; }
+    #intro #open { padding: 12px 12px; font-size: .95rem; }
+    #intro .rivalCard { width: min(100%, 320px); }
+  }
 </style>
 </head>
 <body>
