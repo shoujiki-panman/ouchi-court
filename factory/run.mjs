@@ -3,11 +3,11 @@
 //
 // 報告 → 再現 → 修正 → 再検証 → レビュー → リリース記録 を、1つの「ケース」として回す。
 // 役割:
-//   Scout  · 監視   … 報告を受けてケースにする（探査の結果からも作れる）            ［コード］
-//   Quinn  · QA     … 隔離した作業場（git worktree）で再現し、修正後に確かめる      ［コード: Playwright］
-//   Ada    · 開発   … 最小の変更で直す                                              ［LLM: .claude/agents/ouchi-dev.md］
-//   Ren    · レビュー… 開発とは別のセッションで、差分と証拠だけを見て判定する        ［LLM: .claude/agents/ouchi-review.md］
-//   Robin  · リリース… 承認された修正をコミットし、記録を残す（--pr で PR まで）      ［コード: git / gh］
+//   受付係 · 監視   … 報告を受けてケースにする（探査の結果からも作れる）            ［コード］
+//   鑑定人 · 立証   … 隔離した作業場（git worktree）で再現し、修正後に確かめる      ［コード: Playwright］
+//   補正係 · 修正   … 最小の変更で直す                                              ［LLM: .claude/agents/ouchi-dev.md］
+//   審理官 · 判定   … 開発とは別のセッションで、差分と証拠だけを見て判定する        ［LLM: .claude/agents/ouchi-review.md］
+//   執行官 · 執行   … 承認された修正をコミットし、記録を残す（--pr で PR まで）      ［コード: git / gh］
 //
 // 使い方:
 //   node factory/run.mjs --probe                         探査して、最初に見つかった不具合で1ケース回す
@@ -71,7 +71,7 @@ function runTests(cwd) {
   return results;
 }
 
-// ── LLM 役（Ada・Ren） ─────────────────────────────────
+// ── LLM 役（補正係・審理官） ─────────────────────────────────
 function agentPrompt(name) {
   const md = fs.readFileSync(path.join(ROOT, ".claude", "agents", `${name}.md`), "utf8");
   return md.replace(/^---[\s\S]*?---\n/, "");
@@ -99,7 +99,7 @@ async function callAgent({ role, agent, prompt, cwd, round, tools }) {
 
 // ── 本体 ───────────────────────────────────────────────
 async function main() {
-  // Scout · 監視: 報告をケースにする
+  // 受付係 · 監視: 報告をケースにする
   let report, screen = opt("screen", "topics"), widths = opt("widths", "320,360,390,768"), target = null;
   if (flag("probe")) {
     const found = probe(ROOT, { screen: opt("screen", "intro,topics"), widths });
@@ -122,7 +122,7 @@ async function main() {
   logFile = path.join(caseDir, "events.jsonl");
   const c = { id: caseId, opened: now(), report, screen, widths, target, status: "open", rounds: 0, driver: DRIVER, branch: `factory/${caseId}` };
   saveCase(c);
-  log("Scout · 監視", "報告を受けた", "info", report.split("\n")[0]);
+  log("受付係 · 監視", "報告を受けた", "info", report.split("\n")[0]);
 
   // 隔離した作業場
   const wt = path.join(ROOT, ".factory-wt", caseId);
@@ -131,23 +131,23 @@ async function main() {
   // 工場とエージェント定義は作業場にも同じものを置く（コミット前でも動くように）
   for (const p of ["factory/qa", ".claude/agents"]) fs.cpSync(path.join(ROOT, p), path.join(wt, p), { recursive: true });
   const base = sh("git", ["rev-parse", "HEAD"], { cwd: wt }).trim();
-  log("Quinn · QA", "作業場を用意", "info", `git worktree ${path.relative(ROOT, wt)}（ブランチ ${c.branch}）`);
+  log("鑑定人 · 立証", "作業場を用意", "info", `git worktree ${path.relative(ROOT, wt)}（ブランチ ${c.branch}）`);
 
-  // Quinn · QA: 再現
+  // 鑑定人 · 立証: 再現
   const before = probe(wt, { screen, widths: opt("widths", "320,360,390,768"), shots: path.join(caseDir, "before") });
   if (!target) target = before[0];
   const reproduced = target && before.some((f) => same(f, target));
   if (!reproduced) {
-    log("Quinn · QA", "再現", "fail", "報告の不具合を再現できませんでした。ケースを閉じます。", { findings: before });
+    log("鑑定人 · 立証", "再現", "fail", "報告の不具合を再現できませんでした。ケースを閉じます。", { findings: before });
     Object.assign(c, { status: "not-reproduced", closed: now() }); saveCase(c); cleanup(wt); return;
   }
   c.target = target; c.before = before; saveCase(c);
-  log("Quinn · QA", "再現", "ok", `${before.length} 件の不具合を確認（対象: ${target.target} ${target.kind}）`, { findings: before, shots: "before/" });
+  log("鑑定人 · 立証", "再現", "ok", `${before.length} 件の不具合を確認（対象: ${target.target} ${target.kind}）`, { findings: before, shots: "before/" });
 
   let feedback = "";
   for (let round = 1; round <= ROUNDS; round++) {
     c.rounds = round; saveCase(c);
-    // Ada · 開発
+    // 補正係 · 修正
     const devPrompt = [
       `# 不具合の記録（ケース ${caseId}）`, report, "",
       `- 画面: ${screen}`, `- 幅: ${target.width}px`, `- 種類: ${target.kind}`, `- 要素: ${target.target}`, `- 詳しく: ${target.detail}`,
@@ -156,28 +156,28 @@ async function main() {
       feedback ? `\n# 前のラウンドで差し戻された理由\n${feedback}` : "",
       `\n確かめるとき: node factory/qa/probe.cjs --screen ${screen} --widths 320,360,390,768`,
     ].join("\n");
-    log("Ada · 開発", `修正（ラウンド ${round}）`, "info", "開発係に引き継ぎ");
+    log("補正係 · 修正", `修正（ラウンド ${round}）`, "info", "開発係に引き継ぎ");
     const devOut = await callAgent({ role: "dev", agent: "ouchi-dev", prompt: devPrompt, cwd: wt, round, tools: "Read,Edit,Grep,Glob,Bash(node factory/qa/probe.cjs:*)" });
     const changed = sh("git", ["diff", "--name-only", base], { cwd: wt }).trim().split("\n").filter(Boolean)
       .concat(sh("git", ["ls-files", "--others", "--exclude-standard"], { cwd: wt }).trim().split("\n").filter(Boolean))
       .filter((f) => !f.startsWith("factory/") && !f.startsWith(".claude/"));
     const diff = sh("git", ["diff", base, "--", ...changed.filter((f) => !f.startsWith("factory/"))], { cwd: wt });
     fs.writeFileSync(path.join(caseDir, `r${round}.diff`), diff);
-    log("Ada · 開発", `修正（ラウンド ${round}）`, changed.length ? "ok" : "fail", devOut.trim().split("\n").slice(0, 3).join(" "), { files: changed, diff: `r${round}.diff` });
+    log("補正係 · 修正", `修正（ラウンド ${round}）`, changed.length ? "ok" : "fail", devOut.trim().split("\n").slice(0, 3).join(" "), { files: changed, diff: `r${round}.diff` });
     const forbidden = sh("git", ["diff", "--name-only", base], { cwd: wt }).trim().split("\n").filter((f) => /^(tests|factory|\.claude)\//.test(f));
     if (!changed.length || forbidden.length) {
       feedback = !changed.length ? "何も変更されていません。" : `変えてはいけないファイルを変えています: ${forbidden.join(", ")}`;
-      log("Quinn · QA", "差分の確認", "fail", feedback); continue;
+      log("鑑定人 · 立証", "差分の確認", "fail", feedback); continue;
     }
 
-    // Quinn · QA: 再検証（探査 + 既存のテスト）
+    // 鑑定人 · 立証: 再検証（探査 + 既存のテスト）
     const after = probe(wt, { screen, widths: "320,360,390,768", shots: path.join(caseDir, `r${round}-after`) });
     const fixed = !after.some((f) => same(f, target));
     const added = after.filter((f) => !before.some((g) => same(f, g)));
     const tests = runTests(wt);
     const testsOk = tests.every((t) => t.ok);
     const qaOk = fixed && !added.length && testsOk;
-    log("Quinn · QA", `再検証（ラウンド ${round}）`, qaOk ? "ok" : "fail",
+    log("鑑定人 · 立証", `再検証（ラウンド ${round}）`, qaOk ? "ok" : "fail",
       `${fixed ? "対象の不具合は消えた" : "対象の不具合が残っている"} / 新しい不具合 ${added.length} 件 / 既存テスト ${tests.filter((t) => t.ok).length}/${tests.length} 通過`,
       { findings: after, added, tests, shots: `r${round}-after/` });
     if (!qaOk) {
@@ -185,22 +185,22 @@ async function main() {
       continue;
     }
 
-    // Ren · レビュー（別セッション。開発係の会話は渡さない）
+    // 審理官 · 判定（別セッション。開発係の会話は渡さない）
     const reviewPrompt = [
       `# レビュー依頼（ケース ${caseId}・ラウンド ${round}）`, `## 不具合`, report,
       `## 差分`, "```diff", diff, "```",
       `## QA の再検証`, `- 対象の不具合: 消えた`, `- 新しい不具合: なし（320/360/390/768px）`, `- 既存テスト: ${tests.map((t) => `${t.file} ✔`).join(", ")}`,
       `## スクリーンショット`, `- 修正前: ${path.relative(wt, path.join(caseDir, "before"))}/`, `- 修正後: ${path.relative(wt, path.join(caseDir, `r${round}-after`))}/`,
     ].join("\n");
-    log("Ren · レビュー", `レビュー（ラウンド ${round}）`, "info", "レビュー係に引き継ぎ（開発係とは別のセッション）");
+    log("審理官 · 判定", `レビュー（ラウンド ${round}）`, "info", "レビュー係に引き継ぎ（開発係とは別のセッション）");
     const revOut = await callAgent({ role: "review", agent: "ouchi-review", prompt: reviewPrompt, cwd: wt, round, tools: "Read,Grep,Glob" });
     const m = revOut.match(/\{[\s\S]*"verdict"[\s\S]*\}/);
     let review; try { review = JSON.parse(m[0]); } catch { review = { verdict: "changes", reasons: ["レビュー結果を読めませんでした"] }; }
     fs.writeFileSync(path.join(caseDir, `r${round}-review.json`), JSON.stringify(review, null, 2));
-    log("Ren · レビュー", `レビュー（ラウンド ${round}）`, review.verdict === "approve" ? "ok" : "fail", `${review.verdict === "approve" ? "承認" : "差し戻し"}: ${review.reasons.join(" / ")}`, { review });
+    log("審理官 · 判定", `レビュー（ラウンド ${round}）`, review.verdict === "approve" ? "ok" : "fail", `${review.verdict === "approve" ? "承認" : "差し戻し"}: ${review.reasons.join(" / ")}`, { review });
     if (review.verdict !== "approve") { feedback = review.reasons.join("\n"); continue; }
 
-    // Robin · リリース
+    // 執行官 · 執行
     sh("git", ["add", "--", ...changed], { cwd: wt });
     sh("git", ["-c", "user.name=ouchi-factory", "-c", "user.email=factory@ouchi-court.local", "commit", "-q", "-m",
       `fix(${screen}): ${target.target} の ${target.kind} を直す [factory ${caseId}]\n\n${report}\n\nQA: 探査 320/360/390/768px で新しい不具合なし、既存テスト通過\nReview: ${review.reasons.join(" / ")}`], { cwd: wt });
@@ -211,11 +211,11 @@ async function main() {
       pr = sh("gh", ["pr", "create", "--head", c.branch, "--title", `factory ${caseId}: ${target.target} の ${target.kind}`, "--body", `工場が直した不具合です。記録: factory/cases/${caseId}/`], { cwd: wt }).trim();
     }
     Object.assign(c, { status: "released", closed: now(), commit, pr, files: changed }); saveCase(c);
-    log("Robin · リリース", "リリース記録", "ok", pr ? `コミット ${commit} を PR にしました: ${pr}` : `ブランチ ${c.branch} にコミット ${commit}（--pr で PR まで作れます）`, { commit, pr });
+    log("執行官 · 執行", "リリース記録", "ok", pr ? `コミット ${commit} を PR にしました: ${pr}` : `ブランチ ${c.branch} にコミット ${commit}（--pr で PR まで作れます）`, { commit, pr });
     cleanup(wt); return;
   }
   Object.assign(c, { status: "gave-up", closed: now() }); saveCase(c);
-  log("Robin · リリース", "打ち切り", "fail", `${ROUNDS} ラウンドで直りませんでした。人に引き継ぎます。`);
+  log("執行官 · 執行", "打ち切り", "fail", `${ROUNDS} ラウンドで直りませんでした。人に引き継ぎます。`);
   cleanup(wt);
 }
 function cleanup(wt) {
