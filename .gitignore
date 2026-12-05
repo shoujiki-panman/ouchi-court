@@ -9,3 +9,4 @@ public/voice/gemini/
 tools-demo/node_modules/
 tools-demo/out/
 public/demo-voice/
+.factory-wt/

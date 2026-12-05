@@ -64,6 +64,18 @@ Browser (public/)                      Cloudflare Worker (src/worker.js)
 - **Echo**: an Alexa custom skill prototype exists (`alexa-oyasumi`), but kids' long free-form speech was
   often misrecognized, so the web simulation became the main experience.
 
+## Software Factory
+
+`factory/` holds a small software factory for visual bugs: a report (or a Playwright probe run) goes through
+reproduce → fix → re-verify → independent review → release, with each hand-off recorded and shown on a dashboard.
+QA and release are plain code; the developer and the reviewer are separate Claude Code agents
+(`.claude/agents/ouchi-dev.md`, `.claude/agents/ouchi-review.md`). See [docs/factory.md](docs/factory.md) (Japanese).
+
+```bash
+NODE_PATH=<node_modules with playwright> node factory/run.mjs --probe   # find a bug and run one case
+node factory/serve.mjs                                                  # dashboard on http://localhost:4310
+```
+
 ## Kid safety
 
 - Topics pass an explicit blocklist (accidents, crime, politics, romance…) after the AI picks them.
