@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>おうち裁判の工場</title>
+<style>
+  :root { --bg: #0f0a16; --card: #1a1224; --line: #33254a; --text: #f3eefc; --muted: #a596bf; --ok: #4ade80; --fail: #fb7185; --wait: #fbbf24; --pink: #ff2d8a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, "Hiragino Sans", sans-serif; }
+  header { padding: 20px 24px 8px; }
+  h1 { margin: 0; font-size: 1.4rem; } h1 span { color: var(--pink); }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: .9rem; }
+  .roles { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 24px 16px; }
+  .roles span { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: .8rem; color: var(--muted); }
+  main { padding: 0 24px 40px; display: grid; gap: 14px; }
+  .case { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .case > summary { list-style: none; cursor: pointer; padding: 14px 16px; display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
+  .case > summary::-webkit-details-marker { display: none; }
+  .st { font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+  .st.released { background: #14532d; color: var(--ok); } .st.open { background: #422006; color: var(--wait); }
+  .st.gave-up, .st.not-reproduced { background: #4c0519; color: var(--fail); }
+  .rep { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+  .body { border-top: 1px solid var(--line); padding: 12px 16px 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  td { padding: 7px 8px; border-bottom: 1px solid #261b36; vertical-align: top; }
+  td.mk { width: 22px; text-align: center; } td.role { width: 128px; color: var(--muted); white-space: nowrap; } td.time { width: 70px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ok { color: var(--ok); } .fail { color: var(--fail); } .wait { color: var(--wait); } .info { color: var(--muted); }
+  details.more summary { cursor: pointer; color: var(--muted); font-size: .8rem; margin-top: 4px; }
+  pre { background: #0b0712; border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: auto; font-size: .78rem; line-height: 1.45; max-height: 360px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-top: 12px; }
+  .shots figure { margin: 0; } .shots img { width: 100%; border: 1px solid var(--line); border-radius: 8px; display: block; }
+  .shots figcaption { font-size: .78rem; color: var(--muted); margin-top: 4px; }
+  .empty { color: var(--muted); padding: 40px; text-align: center; }
+  @media (max-width: 640px) { td.role { width: auto; } td.time { display: none; } .case > summary { grid-template-columns: auto 1fr; } .meta { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>おうち裁判の<span>工場</span></h1>
+  <p>報告 → 再現 → 修正 → 再検証 → レビュー → リリース。1ケース1行、開くと各係の引き継ぎが見えます。</p>
+</header>
+<div class="roles"><span>Scout · 監視</span><span>Quinn · QA</span><span>Ada · 開発</span><span>Ren · レビュー</span><span>Robin · リリース</span></div>
+<main id="cases"><div class="empty">読み込み中…</div></main>
+<script>
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const label = { released: "リリース済み", open: "進行中", "gave-up": "打ち切り", "not-reproduced": "再現せず" };
+const mark = { ok: "✔", fail: "✘", wait: "…", info: "·" };
+async function load() {
+  const main = document.getElementById("cases");
+  let cases;
+  try { cases = await (await fetch("cases/index.json", { cache: "no-store" })).json(); } catch { cases = []; }
+  if (!cases.length) { main.innerHTML = '<div class="empty">まだケースがありません。<code>node factory/run.mjs --probe</code> で始められます。</div>'; return; }
+  const open = new Set([...document.querySelectorAll("details.case[open]")].map((d) => d.dataset.id));
+  const html = await Promise.all(cases.map(async (c) => {
+    const text = await (await fetch(`cases/${c.id}/events.jsonl`, { cache: "no-store" })).text().catch(() => "");
+    const ev = text.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    const rows = ev.map((e) => {
+      const extra = [];
+      if (e.diff) extra.push(`<details class="more"><summary>差分</summary><pre data-src="cases/${c.id}/${e.diff}"></pre></details>`);
+      if (e.tests) extra.push(`<details class="more"><summary>既存テスト</summary><pre>${esc(e.tests.map((t) => `${t.ok ? "✔" : "✘"} ${t.file}  ${t.tail}`).join("\n"))}</pre></details>`);
+      if (e.findings && e.findings.length) extra.push(`<details class="more"><summary>探査の結果（${e.findings.length} 件）</summary><pre>${esc(e.findings.map((f) => `[${f.width}px ${f.screen}] ${f.kind} ${f.target}: ${f.detail}`).join("\n"))}</pre></details>`);
+      if (e.review) extra.push(`<details class="more"><summary>レビュー</summary><pre>${esc(JSON.stringify(e.review, null, 2))}</pre></details>`);
+      return `<tr><td class="mk ${e.status}">${mark[e.status] ?? "·"}</td><td class="time">${esc(e.t.slice(11, 19))}</td><td class="role">${esc(e.role)}</td><td><b>${esc(e.action)}</b> — ${esc(e.summary)}${extra.join("")}</td></tr>`;
+    }).join("");
+    const shots = [];
+    const w = c.target?.width;
+    if (w) {
+      shots.push(`<figure><img loading="lazy" src="cases/${c.id}/before/${c.screen}-${w}.png" alt=""><figcaption>修正前（${w}px）</figcaption></figure>`);
+      for (let r = 1; r <= (c.rounds || 0); r++) shots.push(`<figure><img loading="lazy" src="cases/${c.id}/r${r}-after/${c.screen}-${w}.png" alt="" onerror="this.parentNode.remove()"><figcaption>ラウンド ${r} 修正後（${w}px）</figcaption></figure>`);
+    }
+    return `<details class="case" data-id="${esc(c.id)}" ${open.has(c.id) ? "open" : ""}>
+      <summary><span class="st ${esc(c.status)}">${esc(label[c.status] ?? c.status)}</span><span class="rep">${esc(c.report.split("\n")[0])}</span><span class="meta">${esc(c.id)} · ${c.rounds || 0} ラウンド${c.commit ? ` · ${esc(c.commit)}` : ""}</span></summary>
+      <div class="body"><table>${rows}</table><div class="shots">${shots.join("")}</div></div></details>`;
+  }));
+  main.innerHTML = html.join("");
+  for (const pre of main.querySelectorAll("pre[data-src]")) fetch(pre.dataset.src).then((r) => r.text()).then((t) => (pre.textContent = t));
+}
+load();
+setInterval(() => { if (document.querySelector("details.case > summary + .body .wait, .st.open")) load(); }, 4000);
+</script>
+</body>
+</html>
