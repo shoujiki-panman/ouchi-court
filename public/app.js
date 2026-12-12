@@ -1,5 +1,6 @@
 // おうち裁判の画面。書記官（と弁護人）は Gemini Live がリアルタイムに聞いて進め、
 // 判決は3人の判事（別々の AI）の合議を、裁判長タヌキがまとめて言い渡す。
+import { listenTogether } from "./listening-view.js";
 import { Live, Speaker, startMic } from "./live.js";
 import { sfx } from "./sfx.js";
 import { PUNISHMENTS } from "./punishments.js";
@@ -1725,7 +1726,14 @@ $("open").onclick = () => {
   document.body.classList.remove("solo");
   document.body.classList.add("versus");
   $("topicCard").style.display = "none";
-  openCourt(false);
+  // Preserve the original battle for regression checks at ?battle=1.
+  if (new URLSearchParams(location.search).get("battle") === "1") return openCourt(false);
+  document.body.classList.add("listening");
+  layoutSeats("versus");
+  $("open").disabled = true;
+  $("evidence").replaceChildren();
+  $("log").textContent = "";
+  listenTogether({ api, onStage, closeCourt });
 };
 // ひとりで挑戦：お題を選んで、賛成か反対かを決めてから開廷
 $("solo").onclick = async () => {

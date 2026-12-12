@@ -3,6 +3,7 @@
 //   POST /api/verdict  … 判事が判決を考える（判例集＝おやすみ MCP を引き、判決後に記録する）
 //   POST /api/voice    … 判事の声（Gemini TTS。書記官とは別の声）
 // 合言葉なしで使える（1日の回数に上限）。画面（public/）はだれでも開ける。
+import { listenVerdict } from "./listening.js";
 import { mcpClient } from "./mcp.js";
 import { PUNISHMENTS, punishmentList } from "../public/punishments.js";
 
@@ -563,7 +564,13 @@ export default {
     }
     try {
       if (pathname === "/api/token") return json(await token(env));
-      if (pathname === "/api/verdict") return json(await verdict(env, await request.json()));
+      if (pathname === "/api/verdict") {
+        const input = await request.json();
+        if (input?.mode === "listen") {
+          return json(await listenVerdict(input, (prompt, text) => askGemini(env, prompt, text)));
+        }
+        return json(await verdict(env, input));
+      }
       if (pathname === "/api/voice") return json(await voice(env, (await request.json()).text));
       if (pathname === "/api/lawyers") return json(await lawyers(env, await request.json()));
       if (pathname === "/api/topics") {

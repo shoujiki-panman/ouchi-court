@@ -420,6 +420,22 @@
     #soloScore { gap: 6px; padding: 2px 10px; font-size: .78rem; }
     #soloScore small { display: none; }
   }
+  body.listening #steps, body.listening #score, body.listening #balance,
+  body.listening .controls, body.listening .seat, body.listening #status { display:none !important; }
+  body.listening #stage { height:clamp(250px,42dvh,400px); }
+  body.listening #hero { bottom:95px; height:65%; transition:translate .45s; }
+  #stage[data-listener="0"] #hero { translate:-12% 0; }
+  #stage[data-listener="1"] #hero { translate:12% 0; }
+  body.listening #box { height:92px; overflow:auto; font-size:1rem; }
+  body.listening #nameplate { bottom:107px; }
+  #listeners { margin:12px auto; max-width:660px; line-height:1.6; }
+  #listeners [hidden] { display:none !important; }
+  #listeners textarea { box-sizing:border-box; width:100%; font:inherit; font-size:16px;
+    border-radius:10px; background:#21162f; border:1px solid #937bb0; color:white; padding:10px; }
+  #listeners button { transform:none; box-shadow:none; padding:10px; font-size:.96rem; margin:4px 0; }
+  #listenerHint,#listeners small { color:#d0c4de; font-size:.85rem; }
+  #listenerRecord { white-space:pre-line; padding:10px; border-left:3px solid var(--gold); overflow-wrap:anywhere; }
+  #listenerCam { margin-left:10px; }
 </style>
 </head>
 <body>
@@ -438,7 +454,7 @@
     <div id="speed"></div>
     <div id="hero"><img id="heroImg" src="img/judge.jpg" alt=""></div>
     <div id="nameplate" class="display">裁判長タヌキ</div>
-    <div id="box">けんかしたら、開廷。「ひとりで挑戦」か「ふたりで対戦」を押して、マイクを許可してね。</div>
+    <div id="box">けんかしたら、開廷。「ひとりで挑戦」か「ふたりで話す」を押して、マイクを許可してね。</div>
     <div id="shout" class="display">論破！</div>
     <div id="cutin"><span class="display">そこ、おかしいよ！</span></div>
     <div id="glass"></div>
@@ -456,12 +472,25 @@
       <div class="rivalCard"><img src="img/lawyerD.png" alt=""><div><b class="display">ライバル コン太</b><span id="rivalLine">はじめての対決！</span></div></div>
       <div id="badgeShelf"></div>
       <button id="solo" class="big display"><span>🎤 ひとりで挑戦</span></button>
-      <button id="open" class="versusBtn display"><span>🆚 ふたりで対戦（けんかの裁判）</span></button>
+      <button id="open" class="versusBtn display"><span>ふたりで話す（おうち裁判）</span></button>
     </div>
     <div id="topics"></div>
     <div id="flash"></div>
   </div>
 
+  <section id="listeners" hidden aria-label="ふたりで話す">
+    <div id="listenerRecord" aria-live="polite"></div>
+    <label id="listenerField"><b id="listenerLabel"></b><textarea rows="3" id="listenerText"></textarea></label>
+    <div id="listenerHint" aria-live="polite"></div>
+    <button id="listenerOK"></button>
+    <button class="sub" id="listenerMore">続きを話す</button>
+    <button class="sub" id="listenerRedo"></button>
+    <button class="mini" id="listenerRest"></button>
+    <button class="mini" id="listenerExit"></button>
+    <div><small id="listenerMic"></small><small id="listenerCam"></small>
+      <button class="mini" id="listenerConnect" hidden>マイクを再接続</button>
+    </div>
+  </section>
   <div class="controls main">
     <button id="ronpa" class="display" disabled><span>論破！</span></button>
     <button id="objection" class="display alt" disabled><span>異議あり！</span></button>
