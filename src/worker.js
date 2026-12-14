@@ -207,7 +207,7 @@ async function ask(env, model, system, user, maxTokens = 220) {
 }
 const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
 
-// 弁護人（2人とも別の AI）：相手の発言が自分の依頼人に不利・言いすぎ・食い違いなら「異議あり！」と割り込む
+// 弁護人（2人とも別の AI）：相手の発言が自分の依頼人に不利・言いすぎ・食い違いなら「そこ、ヘン！」と割り込む
 const LAWYERS = [
   { id: "lawyerP", name: "弁護人ポン子", side: "原告", model: "@cf/mistralai/mistral-small-3.1-24b-instruct" },
   { id: "lawyerD", name: "弁護人コン太", side: "被告", model: "@cf/meta/llama-4-scout-17b-16e-instruct" },
@@ -238,14 +238,14 @@ async function lawyers(env, { record, last, plaintiff, defendant }) {
       env,
       l.model,
       `あなたは家庭の法廷の${l.name}。依頼人は${client}。いま${client}が責められた。${client}をかばう、子どもにも分かる一言を言う。相手を悪者にしない。` +
-        '出力は JSON だけ: {"line": "異議あり！から始まる40字以内"}',
+        '出力は JSON だけ: {"line": "そこ、ヘン！から始まる40字以内"}',
       `責めた発言: ${last}`,
       120,
     ),
     5000,
   ).catch(() => null);
-  let line = String(w?.line ?? `異議あり！${client}さんのことを決めつけないでください！`).slice(0, 60);
-  if (!line.startsWith("異議あり")) line = `異議あり！${line}`;
+  let line = String(w?.line ?? `そこ、ヘン！${client}さんのことを決めつけないでください！`).slice(0, 60);
+  if (!line.startsWith("そこ、ヘン")) line = `そこ、ヘン！${line}`;
   return { id: l.id, name: l.name, line, sway, defends: v.target };
 }
 
@@ -457,7 +457,7 @@ async function opponent(env, { topic, side, record, last, level = 1 }) {
     ask(
       env,
       "@cf/mistralai/mistral-small-3.1-24b-instruct",
-      `お題「${topic}」で、子どもは「${side}」側。あなたは反対側の弁護人コン太。子どもの最新の発言に、理由がない・決めつけ・前と食い違う などの弱い所があれば「異議あり！」で短く反論する。よい理由が言えていたら割り込まない。` +
+      `お題「${topic}」で、子どもは「${side}」側。あなたは反対側の弁護人コン太。子どもの最新の発言に、理由がない・決めつけ・前と食い違う などの弱い所があれば「そこ、ヘン！」のあと、直前の発言の一語を使い、反例を短く返す。人や見た目を批判しない。よい理由が言えていたら割り込まない。` +
         `argument は、この発言がお題についての意見や理由になっているか（「わかった」「はい」「賛成で戦う」など返事・名前・あいさつだけなら false）。` +
         `claim は、お題について賛成か反対かの立場がはっきり言えていたら true。reason は、「〜から」「〜ので」「なぜなら」のように、なぜそう言えるのかの理由が1つ以上あれば true（同じことの言い換えや「好き」「いいと思う」など感想だけなら false）。ontopic は、お題と関係のある話なら true。` +
         `strength は理由の強さを厳しく採点する：0=理由がない・お題と関係ない、1=理由はあるが一言だけ、2=理由がはっきりしていて、なぜそうなるかの筋道がある、3=はっきりした理由に加えて具体例か比べ方がある。理由のない主張に点をやらない（reason が false なら strength は 0）。` +
@@ -465,7 +465,7 @@ async function opponent(env, { topic, side, record, last, level = 1 }) {
         `why は判定の一言（子ども向けに20字以内）。` +
         `example は具体例（自分の体験・数字・比べ方など）を入れていたら true。countered は、コン太が直前に言った反論にちゃんと答えていたら true（コン太の反論がまだ無いときは false）。repeat は、これまでに自分が言った理由とほぼ同じなら true。` +
         `hint は味方のコーチ「ポン子」の一言：まず良い所を1つほめてから、もっと強くなる言い方を1つだけ（例を入れて40字以内）。コン太の強さはレベル${level}（レベルが上がるほど line の反論を鋭くする）。` +
-        '出力は JSON だけ: {"argument": true か false, "claim": true か false, "reason": true か false, "ontopic": true か false, "object": true か false, "line": "異議あり！から始まる40字以内", "strength": 0, "example": false, "countered": false, "repeat": false, "why": "...", "hint": "..."}',
+        '出力は JSON だけ: {"argument": true か false, "claim": true か false, "reason": true か false, "ontopic": true か false, "object": true か false, "line": "そこ、ヘン！から始まる40字以内", "strength": 0, "example": false, "countered": false, "repeat": false, "why": "...", "hint": "..."}',
       `これまで:\n${record}\n\n子どもの最新の発言: ${last}`,
     ),
     12000,
@@ -486,7 +486,7 @@ async function opponent(env, { topic, side, record, last, level = 1 }) {
     claim: yes(v?.claim, isArg), reason: yes(v?.reason, strength >= 1), ontopic: yes(v?.ontopic, true),
   };
   if (!v?.object || !v?.line) return { id: null, sway, point, why, hint, strength, isArg, ...flags };
-  const line = String(v.line).startsWith("異議あり") ? String(v.line) : `異議あり！${v.line}`;
+  const line = String(v.line).startsWith("そこ、ヘン") ? String(v.line) : `そこ、ヘン！${v.line}`;
   return { id: "lawyerD", name: "弁護人コン太", line: line.slice(0, 60), sway, point, why, hint, strength, isArg, ...flags };
 }
 

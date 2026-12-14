@@ -1,3 +1,4 @@
+import {household} from "./partner.js";
 // 法廷の効果音を、ブラウザの中で音から作る（素材ファイルを配らないため）。
 // 開廷のファンファーレ・審議中のドラムロール・判決のシンバル・木槌。
 
@@ -60,7 +61,51 @@ export const sfx = {
     for (let i = 0; i < seconds * 16; i++) srcs.push(hit(ctx, t + i / 16, { freq: 1800, type: "bandpass", decay: 0.06, gain: 0.25 + 0.2 * (i / (seconds * 16)) }));
     return { stop: () => srcs.forEach((s) => { try { s.stop(); } catch {} }) };
   },
-  // 異議あり！の「ジャン！」（低い和音を短く強く）
+  // Wood, a spoon against a cup, and the wobble of a pudding.
+  motif(ctx,notes,delay=0){
+    if(!notes.length)return;
+    const start=ctx.currentTime+.01+delay;
+    notes.forEach((note,i)=>{
+      const at=start+.26*i;
+      const hz=[292,1174.66,587.33][note];
+      const length=[.13,.35,.24][note];
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.type=note===0?"triangle":"sine";
+      o.frequency.setValueAtTime(hz,at);
+      if(note===2){
+        o.frequency.linearRampToValueAtTime(330,at+.07);
+        o.frequency.linearRampToValueAtTime(660,at+.15);
+      }
+      g.gain.setValueAtTime(.0001,at);
+      g.gain.linearRampToValueAtTime(.2,at+.006);
+      g.gain.exponentialRampToValueAtTime(.0001,at+length);
+      o.connect(g).connect(ctx.destination);
+      o.start(at);o.stop(at+length+.01);
+      if(!note)hit(ctx,at,{freq:700,type:"bandpass",decay:.09,gain:.6});
+    });
+  },
+  partnerCall(ctx){
+    const notes=household.notes;
+    if(notes.length)this.motif(ctx,notes);
+    else this.spot(ctx);
+  },
+  // 「そ・こ・ヘン！」の三音。録音やマイクを使わない。
+  spot(ctx) {
+    const t=ctx.currentTime+.008;
+    for(const [when,hz,length] of [[0,523,.08],[.085,659,.08],[.21,1047,.32],[.21,523,.3]]){
+      const at=t+when, o=ctx.createOscillator(), g=ctx.createGain();
+      o.type="triangle";
+      o.frequency.setValueAtTime(hz,at);
+      o.frequency.exponentialRampToValueAtTime(hz*1.08,at+length*.55);
+      g.gain.setValueAtTime(.001,at);
+      g.gain.linearRampToValueAtTime(.19,at+.009);
+      g.gain.exponentialRampToValueAtTime(.0001,at+length);
+      o.connect(g).connect(ctx.destination);
+      o.start(at);o.stop(at+length+.01);
+    }
+    hit(ctx,t+.21,{freq:2400,type:"bandpass",decay:.13,gain:.46});
+  },
+  // 反論の和音
   async objection(ctx) {
     const t = ctx.currentTime + 0.02;
     [196, 247, 294, 392].forEach((hz) => {

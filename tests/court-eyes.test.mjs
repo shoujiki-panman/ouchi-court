@@ -97,7 +97,7 @@ test("real game callbacks stop queued audio, discard late handoff, keep the firs
     Live:class{close(){} constructor({on}){liveOn=on} send(m){sent.push(m)} toolResponse(m){sent.push(m)}},
     Speaker:class{clip(){}play(){plays++;this.busy=true}stop(){this.busy=false;stopped++}},
     startMic:async()=>()=>{},addressedParty:()=>-1,selfNamedParty:()=>-1,
-    sfx:{bgm:()=>({faster(){},level(){},loud(){}}),fanfare(){},objection(){}},
+    sfx:{bgm:()=>({faster(){},level(){},loud(){}}),fanfare(){},objection(){},partnerCall(){}},
   };
   const js=readFileSync(new URL("../public/app.js",import.meta.url),"utf8").replace(/^import .*$/gm,"");
   vm.runInNewContext(js+"\nglobalThis.run=openCourt;globalThis.seat=childSeat;globalThis.close=shutLive;",scope);
@@ -112,7 +112,7 @@ test("real game callbacks stop queued audio, discard late handoff, keep the firs
   clock=1600;
   capture(reopen);
   assert.equal(stopped,1);
-  assert.equal(get("shout").textContent,"待った！");
+  assert.equal(get("shout").textContent,"続き、どうぞ！");
   liveOn.said("被告さん、どうぞ");
   liveOn.audio("late");
   assert.equal(plays,1);
@@ -124,10 +124,10 @@ test("real game callbacks stop queued audio, discard late handoff, keep the firs
   liveOn.turnComplete();
   clock=4200;
   capture(signal("still","still",[1,0]));
-  assert.notEqual(get("shout").textContent,"異議あり！");
+  assert.notEqual(get("shout").textContent,"そこ、ヘン！");
   liveOn.said("議論タイム、スタート！");
   capture(signal("still","still",[0,1]));
-  assert.equal(get("shout").textContent,"異議あり！");
+  assert.equal(get("shout").textContent,"そこ、ヘン！");
   liveOn.turnComplete(); clock+=700;
   capture(signal());
   assert.match(JSON.stringify(sent.at(-1)),/被告さん/);
@@ -151,7 +151,7 @@ test("solo round ignores gestures and respects explicit name corrections",async(
     Live:class{close(){} constructor({on}){liveOn=on} send(m){sent.push(m)} toolResponse(m){sent.push(m)}},
     Speaker:class{clip(){}play(){plays++;this.busy=true}stop(){this.busy=false;stopped++}},
     startMic:async()=>()=>{},addressedParty:()=>-1,selfNamedParty:()=>-1,
-    sfx:{bgm:()=>({faster(){},level(){},loud(){}}),fanfare(){},objection(){}},
+    sfx:{bgm:()=>({faster(){},level(){},loud(){}}),fanfare(){},objection(){},partnerCall(){}},
   };
   const js=readFileSync(new URL("../public/app.js",import.meta.url),"utf8").replace(/^import .*$/gm,"");
   vm.runInNewContext(js+"\nglobalThis.run=openCourt;globalThis.seat=childSeat;globalThis.close=shutLive;",scope);
@@ -169,7 +169,7 @@ test("solo round ignores gestures and respects explicit name corrections",async(
   assert.match(get('steps').innerHTML,/class="now">ラウンド1/);
   assert.match(get('steps').innerHTML,/ラウンド3/);
   capture(signal("unknown","unknown",[1,0]));
-  assert.notEqual(get("shout").textContent,"異議あり！");
+  assert.notEqual(get("shout").textContent,"そこ、ヘン！");
   assert.match(get("rdkinfo").textContent,/映像受信/);
   scope.window.prompt=()=>"しゅうた";
   get("changeName").onclick();
@@ -203,4 +203,27 @@ test("a deliberate hand directs gaze briefly with no face stream",()=>{
   assert.equal(f.sample(hand,10,false).look,1);
   assert.equal(f.participant(10),-1);
   assert.equal(f.sample(hand,1600,false).look,-1);
+});
+
+test("the catchphrase works across transcripts, once, only during live debate",()=>{
+  const js=readFileSync(new URL("../public/app.js",import.meta.url),"utf8");
+  const scope={mode:"versus",STEPS:[["open"],["debate"]],stepNow:0,npcTalking:false,
+    judging:false,paused:false,judged:false,userClosed:false};
+  const api=vm.runInNewContext(js.slice(js.indexOf("function hasCall("),js.indexOf("function showCall("))+";({hasCall,canCall})",scope);
+  assert.equal(api.canCall(),false);
+  scope.stepNow=1;
+  assert.ok(api.canCall());
+  const chunks=["そ","こ、","ヘ","ン！","コン太、","そこ変だよ"];
+  let heard="",count=0;
+  for(const t of chunks){
+    if(!api.hasCall(heard)&&api.hasCall(heard+t))count++;
+    heard+=t;
+  }
+  assert.equal(count,1);
+  for(const word of ["そこ、へん！","そこ変","異議あり！"])assert.ok(api.hasCall(word));
+  for(const word of ["そこ変える？","そこ変更した","あそこ変数"])assert.equal(api.hasCall(word),false);
+  for(const k of ["paused","judged","judging","userClosed","npcTalking"]){
+    scope[k]=true; assert.equal(api.canCall(),false);scope[k]=false;
+  }
+  scope.mode="solo";assert.equal(api.canCall(),false);
 });

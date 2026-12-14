@@ -1,8 +1,14 @@
+import {household as book} from "./partner.js";
 import {startCase} from "./story.js";
 import {sfx} from "./sfx.js";
 
 const el=id=>document.getElementById(id);
 const modal=el("arcPanel");
+const episode="第１話　相棒はプリン泥棒！？";
+function updateStoryLabel(){
+  el("storySub").textContent=book.last===null?episode:"第１話・相棒のおやつ帳";
+}
+updateStoryLabel();
 let audio, music, quoteTimer, timer, stopCase, serial=0;
 function sound(){
   if(window.courtMuted)return;
@@ -23,9 +29,9 @@ function silence(){
   music?.stop();
   music=null;
 }
-function hit(kind="tick"){
+function hit(kind="tick",...args){
   const ctx=sound();
-  if(ctx)sfx[kind](ctx);
+  if(ctx)sfx[kind](ctx,...args);
 }
 el("theme").onclick=()=>{
   if(music){
@@ -60,10 +66,10 @@ function scoreScene(phase,index){
   actorLine?.pause();
   actorLine=null;
   if(window.courtMuted)return;
-  const tension=phase==="submit" || (phase==="choose" && index===2)?1:
+  const tension=phase==="submit" || (index===2 && (phase==="choose" || phase==="reveal"))?1:
     (phase==="choose" || phase==="reveal") ? .5 : 0;
   music?.level(tension);
-  const key=phase==="reveal"?["kon-gunu","kon-iisugi"][index]:null;
+  const key=phase==="reveal"?["kon-iisugi","kon-gunu"][index]:null;
   if(key){
     actorLine=new Audio("voice/"+key+".mp3");
     actorLine.play().catch(()=>{});
@@ -87,7 +93,7 @@ modal.onclick=e=>{if(e.target===modal){
 }};
 el("arcClose").onclick=()=>modal.close();
 for(const [who,lines] of Object.entries({
-  pon:["「だって」の続きが勝負よ！","たとえば？ それが言えたら強いよ！","最後のラウンドは得点２倍！"],
+  pon:["「そこ、ヘン！」のあとは、どこがヘンか教えてね。","たとえば？ それが言えたら強いよ！","最後のラウンドは得点２倍！"],
   kon:["ぼくに勝てるかな？","「みんな」って、誰のこと？","その理由、さっきも聞いたよ？"],
   chief:["静粛に！","言い分は、両方聞くぞ！","さあ、どっちの言い分が強い？"]
 })){
@@ -98,7 +104,9 @@ for(const [who,lines] of Object.entries({
     clearTimeout(quoteTimer);
     q.textContent="";
     void q.offsetWidth;
-    q.textContent=lines[i++%lines.length];
+    const memory={pon:"ごめんは、２枚目に書いたの。",kon:"今度は最後まで聞くよ。",chief:"配達１号？　今は修理中じゃ。"};
+    const dialogue=book.last===null?lines:[memory[who],...lines];
+    q.textContent=dialogue[i++%dialogue.length];
     quoteTimer=setTimeout(()=>q.textContent="",2250);
   };
 }
@@ -173,8 +181,13 @@ function play(){
 }
 el("quick").onclick=()=>{hit();panel("quickPlay","10秒！ 論破チャレンジ");play()};
 el("story").onclick=()=>{
-  hit("gavel");
-  panel("caseFile","第１話　消えた王冠プリン");
   endCase();
-  stopCase=startCase(el("caseFile"),hit,()=>modal.close(),undefined,scoreScene);
+  if(book.last===null)hit("gavel");
+  else if(!book.notes.length)hit();
+  panel("caseFile",episode);
+  stopCase=startCase(el("caseFile"),hit,()=>modal.close(),undefined,(phase,index)=>{
+    el("arcHeading").textContent=["home","compose","echo","letter"].includes(phase)?"相棒のおやつ帳":episode;
+    if(phase==="end")updateStoryLabel();
+    scoreScene(phase,index);
+  },book);
 };

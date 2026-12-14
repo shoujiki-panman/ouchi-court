@@ -11,14 +11,14 @@ const BAILIFF = `あなたは家庭の法廷「おうち裁判」の書記官タ
 段取り（急がない。子どもが言い合いを楽しめるように、各段でしっかり時間をとる）:
 1. 開廷を宣言し、原告に何があったかを聞く。名前を推測しない。呼び名は画面から指定されたものだけ使い、指定がなければ原告さん、被告さんと呼ぶ。弁護人ポン子として言い分を整理する。
 2. 被告に言い分を聞く。弁護人コン太として同じように整理する。
-3. 「議論タイム、スタート！」と宣言する。「おかしいと思ったら『異議あり！』、相手の言葉をやっつけたいときは『論破！』と言ってね」と伝える。原告と被告に交互に、相手の言い分への言い返しを聞く。2〜3往復するまで続ける。弁護人は自分から「異議あり！」と言わない（異議は子どもが言う）。
+3. 「議論タイム、スタート！」と宣言する。「話が食い違ったら『そこ、ヘン！』って教えてね。理由まで言えたら『論破！』だよ」と伝える。原告と被告に交互に、相手の言い分への言い返しを聞く。2〜3往復するまで続ける。発言者の人格や見た目をからかわない。合図を出すのは子どもだけ。
 4. 「証拠品タイム！」と宣言する。「証拠になる物はある？あったら証拠品ボタンでカメラに見せてね」と聞く。証拠品が届いたら何が写っているか言う。見ていた人がいれば証人として呼ぶ。「調べてほしいことがあれば調査官ホーを呼べるよ」と一言だけ伝える。子どもが頼んだら「調査官ホー、出番です！」と言って investigate を呼ぶ（調べるなら search、その場面を絵にするなら illustrate）。
 5. 二人に、最後に言っておきたいことを1つずつ聞く。
 6. 「判決が聞きたくなったら、判決ボタンを押すか『判決お願いします』と言ってね」と言う。だれかが「判決お願いします」と言うか、判決ボタンが押されるまで call_judge は絶対に呼ばない。それまでは議論や証拠品を続けてよい。
 7. 判決のあと、罰ゲームがちゃんとできたかを楽しく確かめ、「これにて閉廷！」で締める。
 法廷ドラマの決まり:
 - 誰かが「論破！」と言ったら（または論破の知らせが届いたら）、「おおっと、論破が出ました！」と盛り上げ、論破した人に名前と、どこがおかしいと思ったかを聞く。そのあと論破された側にも言い分を聞く。
-- 誰かが「異議あり！」と言ったら、「異議を認めます。どうぞ」と言って、その人の話を聞く。
+- 「そこ、ヘン！」は、話の食い違いを見つけた合図。「どのひと言が気になった？」と聞く。もう理由まで話していたら、そこを一言で拾い、相手に聞く。
 - investigate は、子どもが「調べて」「証拠がほしい」とはっきり頼んだときだけ呼ぶ（自分から何度も呼ばない。1回の裁判で2回まで）。
 守ること: 次に話す人を必ず名前で呼ぶ。1回に聞くことは1つだけ。1回のせりふは2文まで。子どもが話している途中で口をはさまない。話がそれたらやさしく戻す。どちらかを悪者にしない。恥ずかしい思いをさせない。日本語で話す。`;
 
@@ -90,34 +90,7 @@ const CAST = {
   detective: { img: "img/detective.jpg", name: "調査官ホー" },
 };
 
-// 円形の法廷に席を並べる（裁判長が上、まわりに書記官・弁護人・証言台）。調査官ホーは呼ばれたときだけ中央に出る
-// ふたりで対戦は、天秤（原告=左・ピンク／被告=右・青）にそろえて 左=原告側（ポン子・原告）、右=被告側（コン太・被告）。証言台は出さない
-const SEATS = {
-  solo: { judge: [50, 3], bailiff: [15, 14], lawyerP: [85, 14], lawyerD: [14, 44], witness: [86, 44] },
-  // 書記官は左上の外側。弁護人と原告・被告の上下は舞台の高さの 30% あける。立ち絵（中央）と名札（左下）にかからない位置
-  versus: { judge: [50, 3], bailiff: [9, 9], lawyerP: [22, 22], plaintiff: [22, 52], lawyerD: [78, 22], defendant: [78, 52] },
-  // スマホ（幅 560px 以下）は立ち絵が幅の半分以上あるので、席を左右の端に寄せる
-  versusNarrow: { judge: [50, 3], bailiff: [15, 8], lawyerP: [15, 24], plaintiff: [15, 54], lawyerD: [90, 24], defendant: [90, 54] },
-};
-for (const id of ["judge", "bailiff", "lawyerP", "lawyerD", "witness", "plaintiff", "defendant"]) {
-  const el = document.createElement("div");
-  el.className = "seat";
-  el.id = `seat-${id}`;
-  el.innerHTML = `<div class="ring"><img src="${CAST[id].img}" alt=""></div><span>${CAST[id].name}</span>`;
-  document.getElementById("stage").append(el);
-}
-function layoutSeats(m) {
-  const pos = SEATS[m === "solo" ? "solo" : innerWidth <= 560 ? "versusNarrow" : "versus"];
-  document.querySelectorAll(".seat").forEach((el) => {
-    const p = pos[el.id.slice(5)];
-    el.style.display = p ? "" : "none";
-    if (!p) return;
-    el.style.left = `calc(${p[0]}% - 37px)`;
-    el.style.top = `${p[1]}%`;
-  });
-}
-layoutSeats("solo");
-
+// The two lawyers stay on the same sides as the poster. One speaker at a time.
 const $ = (id) => document.getElementById(id);
 // AI の返事・子どもの発言・URL の値を HTML に入れるときは必ず通す（タグとして動かないように）
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -162,6 +135,9 @@ function onStage(id, text, { fresh = false, shocked = false } = {}) {
   if (who !== id || fresh) {
     const changed = who !== id || shocked || $("heroImg").getAttribute?.("src") === "img/panic.png";
     who = id;
+    $("stage").dataset.speaker=id;
+    const pose = shocked && id==="lawyerD" ? "img/panic.png" : CAST.lawyerD.img;
+    if($("rightCounsel").getAttribute?.("src")!==pose)$("rightCounsel").src=pose;
     if (changed) {
       $("hero").classList.add("swap");
       setTimeout(() => {
@@ -197,7 +173,7 @@ let npcTalking = false;
 // コン太の反論を箱に出したまま、子どもが話し始めるまで書記官の文字で上書きしない
 let boxHold = false;
 const NPC_LINES = {
-  lawyerD: { objection: "異議あり！", doukana: "それはどうかな？", chotto: "ちょっと待った！その意見には穴があるよ！", gunu: "ぐぬぬ……！そこを突かれるとは……！", iisugi: "くっ、今のはちょっと言いすぎたか……！", madamada: "まだまだ！次のラウンドで取り返してやる！", kuzurenai: "ふふん、ぼくの言い分は崩れないよ！", dousita: "どうした？撃ち抜けなかったみたいだね！", zannen: "残念！ぼくの勝ちが近づいてきたかな？", hantai: "でも、反対の理由だってちゃんとあるんだよ！", chigau: "本当にそうかな？ぼくはちがうと思うね！" },
+  lawyerD: { doukana: "それはどうかな？", chotto: "ちょっと待った！その意見には穴があるよ！", gunu: "ぐぬぬ……！そこを突かれるとは……！", iisugi: "くっ、今のはちょっと言いすぎたか……！", madamada: "まだまだ！次のラウンドで取り返してやる！", kuzurenai: "ふふん、ぼくの言い分は崩れないよ！", dousita: "どうした？撃ち抜けなかったみたいだね！", zannen: "残念！ぼくの勝ちが近づいてきたかな？", hantai: "でも、反対の理由だってちゃんとあるんだよ！", chigau: "本当にそうかな？ぼくはちがうと思うね！" },
   lawyerP: { nice: "ナイス論破！バッチリ効いたね！", sugoi: "すごい！コン太の弱いところ、ちゃんと見抜いたね！", daijoubu: "だいじょうぶ！次で取り返そう！", oshii: "おしい！黄色いところをよく見てね！", gyakuten: "まだ逆転できるよ、がんばって！" },
 };
 // key: 決めゼリフ（声あり）。text を渡すと、声は key、画面の文字は text
@@ -302,8 +278,25 @@ function note(whoName, text) {
 }
 const closeNote = () => record.length && (record[record.length - 1].closed = true);
 
-// 異議あり！ ／ 待った！
-async function shout(word = "異議あり！") {
+const CALL = "そこ、ヘン！";
+// Live transcribes one utterance in chunks. Match a cue once, even across chunks.
+function hasCall(text){
+  const clean=text.normalize("NFKC").replace(/[、。,.!?！？\s「」]/gu,"");
+  return /そこ(?:ヘン|へん|変)(?!更|換|数|形|え|わ)|異議あり|いぎあり/u.test(clean);
+}
+function canCall(){
+  return mode==="versus" && STEPS[stepNow]?.[0]==="debate" && !npcTalking && !judging && !paused && !judged && !userClosed;
+}
+function showCall(){
+  if(!canCall() || (floor && !floor.objection(performance.now())))return false;
+  objectionCount++;
+  heat(15);
+  score(50,"発見");
+  react("objection");
+  shout(CALL);
+  return true;
+}
+async function shout(word = CALL) {
   evt("shout", word);
   const el = $("shout");
   el.textContent = word;
@@ -317,7 +310,7 @@ async function shout(word = "異議あり！") {
   void $("stage").offsetWidth;
   $("stage").classList.add("shake");
   flash();
-  if (speaker) await sfx.objection(speaker.ctx);
+  if (speaker) await (word===CALL ? sfx.partnerCall(speaker.ctx) : sfx.objection(speaker.ctx));
 }
 function flash() {
   $("flash").classList.remove("on");
@@ -334,7 +327,7 @@ function stamp(text) {
 }
 
 const eyeKey = takePairing(location,history);
-const rdkInfo = msg => { $("rdkinfo").textContent = "RDK · "+msg };
+const rdkInfo = msg => { $("rdkinfo").textContent = "RDK　"+msg };
 if(eyeKey)rdkInfo("ストーリー・開廷後に判定開始");else $("rdkinfo").hidden=true;
 let floor = null, disconnectEyes = null;
 function closeEyes() {
@@ -342,7 +335,7 @@ function closeEyes() {
   disconnectEyes = floor = null;
   delete $("stage").dataset.gaze;
   delete $("stage").dataset.eyes;
-  $("seat-judge").removeAttribute("title");
+  $("courtPartner").removeAttribute("title");
 }
 
 function startEyes(gen) {
@@ -360,8 +353,8 @@ function startEyes(gen) {
     }
     const available = data?.fresh?.body || data?.fresh?.face;
     $("stage").dataset.eyes = available ? "on" : "off";
-    $("seat-judge").title = available ? "裁判長のカメラ接続中" : "カメラ待機中・声で続けられます";
-    const allowHand=mode==="versus" && STEPS[stepNow]?.[0]==="debate" && !npcTalking && !judging;
+    $("courtPartner").title = available ? "スタックちゃん・カメラ接続中" : "カメラ待機中・声で続けられます";
+    const allowHand=canCall();
     if(!allowHand){
       cues.queued=null;
       data?.hands?.forEach((seq,i)=>{if(seq>0)cues.lastHand[i]=Math.max(cues.lastHand[i],seq)});
@@ -386,10 +379,10 @@ function startEyes(gen) {
       const name = callSeat(event.seat);
       evt("eyes", event.type+" "+event.seat);
       if (event.type === "hand") {
-        shout("異議あり！");
+        shout(CALL);
       } else if (event.type === "invite") {
         const order = event.both ? "二人とも挙手。順番に聞く。" : "";
-        remind("（"+order+name+"が挙手。今の人が話し終えたらタヌ吉が「"+name+"、どうぞ！」と一言。異議ありの演出は再生済み。）");
+        remind("（"+order+name+"が挙手。今の人が話し終えたらタヌ吉が「"+name+"、どうぞ！」と一言。「そこ、ヘン！」の演出は再生済み。）");
       } else if (event.type === "hold") {
         speaker.stop();
         beat?.loud(false);
@@ -398,10 +391,10 @@ function startEyes(gen) {
         lastCalled = event.seat;
         closeNote();
         onStage("judge", name+"、続きどうぞ。", {fresh:true});
-        shout("待った！");
+        shout("続き、どうぞ！");
         // Keep the same floor in Live's context. No extra model turn during the pause.
         live.send({clientContent:{turns:[{role:"user",parts:[{text:
-          "（裁判長が待ったをかけました。直前の指名は保留。"+name+"が話を続けます。タヌ吉はその続きを聞いてから進行。）"
+          "（裁判長が続きを促しました。直前の指名は保留。"+name+"が話を続けます。タヌ吉はその続きを聞いてから進行。）"
         }]}],turnComplete:false}});
       } else if (event.type === "prompt") {
         remind("（タヌ吉が同じ"+name+"に「まだ続きある？」と一度だけ短く聞いて待つ。）");
@@ -415,11 +408,11 @@ async function openCourt(resume = false) {
   $("intro").classList.add("hide");
   $("topics").style.display="none";
   document.body.classList.add("inCourt");
-  $("changeName").textContent=mode==="solo"?"名前を直す":"原告名を直す";
+  $("changeName").textContent=mode==="solo"?"名前の変更":"原告の名前";
   closeEyes();
   userClosed = false;
   const gen = ++courtGen;
-  layoutSeats(mode);
+  $("hearingTitle").textContent=mode==="solo"?"ひとりで挑戦":"ふたりで対戦";
   if (!resume) {
     STEPS = mode === "solo" ? SOLO_STEPS : VERSUS_STEPS;
     stepNow = -1;
@@ -431,12 +424,9 @@ async function openCourt(resume = false) {
     parties.length = 0;
     parties.push(cleanName($("courtName").value) || (mode==="solo"?"チャレンジャー":"原告"));
     if(mode==="versus") parties.push(cleanName($("courtOther").value)||"被告");
-    showParties();
     lastCalled = -1;
     CAST.plaintiff.name = "原告";
     CAST.defendant.name = "被告";
-    $("seat-plaintiff").querySelector("span").textContent = "原告";
-    $("seat-defendant").querySelector("span").textContent = "被告";
     record.length = 0;
     evidence.length = 0;
     $("evidence").innerHTML = "";
@@ -465,10 +455,15 @@ async function openCourt(resume = false) {
     if (mode === "solo") showSoloScore();
     $("balP").textContent = mode === "solo" ? `あなた（${side}）` : "原告";
     $("balD").textContent = mode === "solo" ? "コン太（反対側）" : "被告";
+    showParties();
     balanceVal = 0;
     $("balMark").style.left = "50%";
   }
-  if (!resume) shownPhase = "";
+  if (!resume) {
+    shownPhase = "";
+    $("objection").classList.remove("glow");
+    heardTurn = "";
+  }
   $("resume").style.display = "none";
   if (resume) {
     stopMic?.();
@@ -486,7 +481,10 @@ async function openCourt(resume = false) {
     onStage("judge", "これより、おうち裁判を開廷します。", { fresh: true });
     if (!resume) await sfx.fanfare(speaker.ctx);
     if(gen!==courtGen||userClosed)return;
-    beat = sfx.bgm(speaker.ctx, msg=>{ $("music").textContent=msg },window.courtMuted===true); // 魔王魂のBGM（落ち着き→議論→白熱）
+    beat = sfx.bgm(speaker.ctx, msg=>{
+      $("music").title=msg;
+      $("music").textContent=msg.includes("内蔵")?"BGM 再試行":msg.replace("オン","ON").replace("オフ","OFF");
+    },window.courtMuted===true); // 魔王魂のBGM（落ち着き→議論→白熱）
     if (!resume) {
       heatVal = 0;
       points = 0;
@@ -521,7 +519,7 @@ async function openCourt(resume = false) {
             });
             if (gen !== courtGen || userClosed) return stop();
             stopMic = stop;
-            status("開廷中：そのまま話しかけてください");
+            status("マイク ON　そのまま話してね");
           } catch (e) {
             status(`マイクが使えません（${e.message}）。ブラウザのマイクの許可を確かめてください。`, true);
           }
@@ -539,13 +537,7 @@ async function openCourt(resume = false) {
           floor?.heard(performance.now());
 
           if (/論破|ろんぱ/.test(t)) ronpa();
-          else if (/異議あり|いぎあり/.test(t) && (!floor || floor.objection(performance.now()))) {
-            objectionCount++;
-            heat(15);
-            score(50, "異議");
-            react("objection");
-            shout("異議あり！");
-          }
+          else if (!hasCall(heardTurn) && hasCall(heardTurn+t)) showCall();
           const sid = childSeat(heardTurn + t);
           if (who !== sid) onStage(sid, "", { fresh: true });
           onStage(sid, t);
@@ -798,7 +790,7 @@ async function comebackTime(loser) {
   speaker?.clip("crowd/ganbare.mp3", 0.6);
   react("ronpa");
   beat?.faster(170);
-  live?.send({ clientContent: { turns: [{ role: "user", parts: [{ text: `（天秤が大きくかたむきました。押されているのは${loser}さん。「逆転チャンス！」と盛り上げ、${loser}さんに「異議あり」か証拠品で反撃するよう、名前を呼んでうながしてください。今なら点数3倍です）` }] }], turnComplete: true } });
+  live?.send({ clientContent: { turns: [{ role: "user", parts: [{ text: `（天秤が大きくかたむきました。押されているのは${loser}さん。「逆転チャンス！」と盛り上げ、${loser}さんに「そこ、ヘン！」か証拠品で反撃するよう、名前を呼んでうながしてください。今なら点数3倍です）` }] }], turnComplete: true } });
   let left = 20;
   await new Promise((done) => {
     const t = setInterval(() => {
@@ -845,7 +837,7 @@ function score(n, label) {
   $("pts").textContent = points;
   $("combo").textContent = combo > 1 ? `×${combo} COMBO` : "";
   const total = points;
-  // 「異議あり！」などの叫びと重ならないよう、少しあとに出す
+  // 「そこ、ヘン！」などの叫びと重ならないよう、少しあとに出す
   setTimeout(() => bigScore(`${label}成功！`, `+${n * combo * (fever ? 3 : 1)}pt${combo > 1 ? `  ×${combo} COMBO` : ""}${fever ? "  FEVER×3" : ""}`, total), 1000);
   if (speaker) sfx.coin(speaker.ctx);
 }
@@ -888,7 +880,7 @@ function react(kind = "statement") {
   }
 }
 async function showTitle() {
-  const t = ronpaCount >= 2 ? "論破王 👑" : objectionCount >= 2 ? "異議マスター ⚡" : evidenceCount ? "名探偵 🔍" : heatVal >= 80 ? "白熱バトラー 🔥" : "仲直りマスター 🤝";
+  const t = ronpaCount >= 2 ? "論破王 👑" : objectionCount >= 2 ? "ツッコミ名人 ⚡" : evidenceCount ? "名探偵 🔍" : heatVal >= 80 ? "白熱バトラー 🔥" : "仲直りマスター 🤝";
   $("badge").textContent = t;
   $("title").classList.add("on");
   if (speaker) await sfx.fanfare(speaker.ctx);
@@ -944,6 +936,7 @@ function step(id) {
   const i = STEPS.findIndex(([k]) => k === id);
   if (i < stepNow) return; // 戻らない
   stepNow = i;
+  $("objection").classList.toggle("glow", mode==="versus" && id==="debate");
   $("steps").innerHTML = STEPS.map(([, label], n) => `<span class="${n < i ? "done" : n === i ? "now" : ""}">${label}</span>`).join("");
 }
 step("open");
@@ -954,7 +947,9 @@ function togglePause() {
   if (!live) return;
   paused = !paused;
   $("paused").classList.toggle("on", paused);
-  $("pauseBtn").querySelector("span").textContent = paused ? "▶" : "⏸";
+  $("pauseBtn").querySelector("span").textContent = paused ? "▶" : "Ⅱ";
+  $("pauseBtn").title = paused ? "再開" : "一時停止";
+  $("pauseBtn").setAttribute?.("aria-label",$("pauseBtn").title);
   $("pauseBtn").title = paused ? "再開" : "一時停止";
   $("pauseBtn").setAttribute("aria-label", $("pauseBtn").title);
   if (paused) {
@@ -1066,7 +1061,7 @@ function showSoloScore() {
   $("soloScore").dataset.lead = !gap ? "tie" : gap > 0 ? "player" : "fox";
   $("soloScore").dataset.round = label;
   $("soloScore").style.setProperty?.("--lead", (50+Math.max(-42,Math.min(42,gap*4)))+"%");
-  $("soloScore").innerHTML = `<span class="me">あなた ${soloScore.player}</span><span class="vs">-</span><span class="rival">${soloScore.rival} コン太</span><small>${label}｜コン太 Lv${esc(rivalInfo.level)}</small>`;
+  $("soloScore").innerHTML = `<span class="me">あなた ${soloScore.player}</span><span class="vs">–</span><span class="rival">${soloScore.rival} コン太</span><small>${label}　Lv.${esc(rivalInfo.level)}</small>`;
 }
 // 採点（10/16「勝敗は結構条件凝っていて欲しい」）
 //  理由の強さ 0〜3（コン太は 3−強さ）／具体例 +1／コン太の反論に答えた +1／論破のあとに理由 +2／同じ理由の使い回し −1
@@ -1206,7 +1201,7 @@ async function soloPoint(r, statement) {
   if (end) return;
   await waitClerk();
   // 反論の文：opponent の r.line があればそれ（速さ優先）。無ければ /api/debate の1行目。どちらも無ければ決まり文句
-  let said = String(r.line ?? "").replace(/^異議あり！?/, "").trim();
+  let said = String(r.line ?? "").replace(/^(?:そこ[、, ]?(?:ヘン|へん|変)|異議あり)[！!]?/, "").trim();
   if (said.length<10 && bullets.length) {
     const d = await api("/api/debate", { topic: topic?.motion, side, statement, bullets, level: rivalInfo.level }).catch(() => null);
     said = String(d?.lines?.[0]?.text ?? "").trim();
@@ -1274,7 +1269,7 @@ async function nonstopDebate(d) {
   $("stage").classList.add("debate");
   await banner("論破タイム 開始！");
   drawCylinder(true);
-  npcSay("lawyerD", pick(["chotto", "doukana", "objection"]), d.lines[0].text).then(() => onStage("lawyerD", "証拠カードを選んで、黄色いウィークポイントを撃ち抜け！", { fresh: true }));
+  npcSay("lawyerD", pick(["chigau", "doukana"]), d.lines[0].text).then(() => onStage("lawyerD", "証拠カードを選んで、黄色いウィークポイントを撃ち抜け！", { fresh: true }));
   heat(25);
   let done, missed = 0;
   const finish = new Promise((r) => (done = r));
@@ -1398,16 +1393,15 @@ function banner(text) {
 }
 let shownPhase = "";
 function phase(kind) {
-  // ひとりで挑戦では出さない（書記官が反論を言い直すと「議論タイム！ 異議あり・論破のチャンス！」が出てしまう 10/22）
+  // ひとりで挑戦では出さない（書記官が反論を言い直すと「議論タイム！ 「そこ、ヘン！」で参加」が出てしまう 10/22）
   if (mode === "solo" || shownPhase === kind) return;
   shownPhase = kind;
-  const text = { debate: "議論タイム！ 異議あり・論破のチャンス！", evidence: "証拠品タイム！ 証拠を突きつけろ！" }[kind];
+  const text = { debate: "議論タイム！ 「そこ、ヘン！」で参加", evidence: "証拠品タイム！ 見せてみよう" }[kind];
   $("banner").textContent = text;
   $("banner").classList.remove("on");
   void $("banner").offsetWidth;
   $("banner").classList.add("on");
   $("evidenceBtn").classList.toggle("glow", kind === "evidence");
-  $("objection").classList.toggle("glow", kind === "debate");
   $("ronpa").classList.toggle("glow", kind === "debate");
   heat(10);
   speaker?.clip("crowd/oo.mp3", 0.4);
@@ -1708,7 +1702,7 @@ function showEvidence(card) {
   setTimeout(() => big.remove(), 4500);
 }
 
-// 弁護人が自分から割り込む：子どもの発言のたびに、2人の弁護人（別々の AI）が「異議あり」をするか決める
+// 弁護人が自分から割り込む：子どもの発言のたびに、2人の弁護人（別々の AI）が「そこ、ヘン」をするか決める
 let lastObjector = "", lawyerBusy = false;
 // 原告・被告の名前：開廷の前に入れてもらう（音声の聞き違えで「カントウさん」になった 10/16）。入っていなければ最初の発言から拾う
 const parties = [];
@@ -1717,13 +1711,11 @@ function showParties() {
     if (parties[0]) $("balP").textContent = `${parties[0]}（${side}）`;
     return;
   }
-  if (parties[0]) $("balP").textContent = `${parties[0]}（原告）`;
-  if (parties[1]) $("balD").textContent = `${parties[1]}（被告）`;
-  // 席と立ち絵の名札にも名前を足す（「原告 ハナ」）
-  CAST.plaintiff.name = parties[0] ? `原告 ${parties[0]}` : "原告";
-  CAST.defendant.name = parties[1] ? `被告 ${parties[1]}` : "被告";
-  $("seat-plaintiff").querySelector("span").textContent = CAST.plaintiff.name;
-  $("seat-defendant").querySelector("span").textContent = CAST.defendant.name;
+  if (parties[0]) $("balP").textContent = parties[0]==="原告" ? "原告" : `${parties[0]}（原告）`;
+  if (parties[1]) $("balD").textContent = parties[1]==="被告" ? "被告" : `${parties[1]}（被告）`;
+  // 話している人の名札にも呼び名を足す。
+  CAST.plaintiff.name = parties[0] && parties[0]!=="原告" ? `原告 ${parties[0]}` : "原告";
+  CAST.defendant.name = parties[1] && parties[1]!=="被告" ? `被告 ${parties[1]}` : "被告";
   if (who === "plaintiff" || who === "defendant") $("nameplate").textContent = CAST[who].name;
 }
 // 子どもが話したときに光らせる席。ひとりで挑戦は証言台。ふたりで対戦は原告か被告：
@@ -1774,7 +1766,7 @@ async function lawyersCheckNow(statement) {
         : await api("/api/lawyers", { record: recent, last: statement, plaintiff: parties[0], defendant: parties[1] });
     swayBy(r.sway ?? 0);
     if (mode === "solo" && statement.length >= 3) soloPoint(r, statement);
-    // 対戦モードでは勝手に「異議あり」を出さない（10/16「勝手に異議アリが発動する」）。異議は子どもが言う・押す
+    // 対戦モードでは勝手に「そこ、ヘン」を出さない（10/16「勝手に合図が発動する」）。異議は子どもが言う・押す
     if (false && mode === "solo" && r.id && r.id !== lastObjector) { // 10/16「すぐ割り込んでくる」→ 相手はコン太のターンでだけ話す
       lastObjector = r.id;
       // 話している途中に割り込むとせりふが切れる（10/16）。いまの人が話し終わるまで待つ
@@ -1783,9 +1775,9 @@ async function lawyersCheckNow(statement) {
       objectionCount++;
       heat(15);
       react("objection");
-      await shout("異議あり！");
+      await shout(CALL);
       note(r.name, r.line);
-      live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: `（${r.name}が割り込みました:「${r.line}」。書記官は「異議を認めます」と言い、${r.name}の言い分を受けて、相手の子に聞いてください）` }] }], turnComplete: true } });
+      live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: `（${r.name}が割り込みました:「${r.line}」。書記官は「どこが気になった？」と言い、${r.name}の言い分を受けて、相手の子に聞いてください）` }] }], turnComplete: true } });
     } else lastObjector = "";
   } catch {}
   lawyerBusy = false;
@@ -1914,7 +1906,7 @@ $("solo").onclick = async () => {
       } catch {}
       $("topics").style.display = "none";
       // お題は1行。くわしくは開いたときだけ（PCでスクロールが要った 10/16）
-      $("topicCard").innerHTML = `<details><summary><b>お題：${esc(topic.motion)}</b> <small>あなたは「${esc(side)}」側・くわしく ▾</small></summary><p>${esc(topic.detail ?? topic.background)}</p><div class="pc"><span>賛成：${esc(topic.pro ?? "？")}</span><span>反対：${esc(topic.con ?? "？")}</span></div>${topic.source && safeUrl(topic.source.url) ? `<small>話題のもと：<a href="${esc(safeUrl(topic.source.url))}" target="_blank" rel="noopener noreferrer">${esc(topic.source.title)}</a></small>` : ""}</details>`;
+      $("topicCard").innerHTML = `<details><summary><b>お題：${esc(topic.motion)}</b> <small>${esc(side)}側　▾</small></summary><p>${esc(topic.detail ?? topic.background)}</p><div class="pc"><span>賛成：${esc(topic.pro ?? "？")}</span><span>反対：${esc(topic.con ?? "？")}</span></div>${topic.source && safeUrl(topic.source.url) ? `<small>話題のもと：<a href="${esc(safeUrl(topic.source.url))}" target="_blank" rel="noopener noreferrer">${esc(topic.source.title)}</a></small>` : ""}</details>`;
       $("topicCard").style.display = "block";
       showHintCards();
       shout("あなた VS コン太");
@@ -1938,12 +1930,8 @@ $("verdictBtn").onclick = () => {
   live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: "判決お願いします！（判決ボタンが押されました。すぐ call_judge を呼んでください）" }] }], turnComplete: true } });
 };
 $("objection").onclick = () => {
-  if (floor && !floor.objection(performance.now())) return;
-  objectionCount++;
-  heat(15);
-  score(50, "異議");
-  shout("異議あり！");
-  live?.send({ clientContent: { turns: [{ role: "user", parts: [{ text: "異議あり！" }] }], turnComplete: true } });
+  if (!showCall()) return;
+  live?.send({ clientContent: { turns: [{ role: "user", parts: [{ text: CALL }] }], turnComplete: true } });
 };
 $("evidenceBtn").onclick = showCamera;
 $("submitEv").onclick = submitEvidence;
