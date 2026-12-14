@@ -146,50 +146,54 @@ export const sfx = {
     });
   },
   // 法廷のBGM（魔王魂の曲）：盛り上がりで 落ち着き→議論→白熱 を切りかえる。人が話す番は小さく（マイクが拾うと返事が止まる）
-  bgm() {
-    const tracks = { calm: new Audio("bgm/calm.mp3"), debate: new Audio("bgm/debate.mp3"), hot: new Audio("bgm/hot.mp3") };
-    for (const a of Object.values(tracks)) {
-      a.loop = true;
-      a.volume = 0;
-      a.preload = "auto";
+  bgm(ctx, report=()=>{}) {
+    let current, audio, backup, timer, playing=true, stopped=false, loud=false, muted=false;
+    function clear(){
+      clearTimeout(timer);
+      if(audio){audio.onplaying=audio.onerror=null; audio.pause();audio=null}
+      backup?.stop();backup=null;
     }
-    let now = null, loud = false, on = true, timer;
-    const target = () => (loud ? 0.32 : 0.08);
-    const fade = () => {
-      clearInterval(timer);
-      timer = setInterval(() => {
-        let done = true;
-        for (const [k, a] of Object.entries(tracks)) {
-          const goal = on && k === now ? target() : 0;
-          const v = a.volume + Math.sign(goal - a.volume) * 0.02;
-          a.volume = Math.abs(goal - a.volume) < 0.02 ? goal : Math.min(1, Math.max(0, v));
-          if (a.volume === 0 && k !== now && !a.paused) a.pause();
-          if (a.volume !== goal) done = false;
-        }
-        if (done) clearInterval(timer);
-      }, 60);
-    };
-    const play = (k) => {
-      if (k === now) return;
-      now = k;
-      tracks[k].play().catch(() => {});
-      fade();
-    };
+    function volume(){
+      if(audio)audio.volume=loud ? .34 : .14;
+      backup?.loud(loud);
+    }
+    function play(k,force=false){
+      if(stopped || !force && k===current)return;
+      current=k;clear();
+      if(muted||!playing){report(muted?"BGM オフ":"BGM 一時停止");return}
+      const a=audio=new Audio("bgm/"+k+".mp3");
+      a.loop=true;
+      volume();
+      report("BGM 読込中");
+      const fallback=()=>{
+        if(audio!==a)return;
+        clear();
+        backup=thisBeat(ctx);
+        backup.level(.8);
+        backup.faster({calm:90,debate:115,hot:145}[k]);
+        volume();
+        report(ctx.state==="suspended"?"BGM 再生する":"BGM 内蔵伴奏・再試行");
+      };
+      a.onerror=fallback;
+      a.onplaying=()=>{if(audio===a){clearTimeout(timer);report("BGM オン")}};
+      timer=setTimeout(fallback,5000);
+      a.play().catch(fallback);
+    }
+    const thisBeat=this.beat.bind(this);
     play("calm");
     return {
-      stop: () => {
-        on = false;
-        fade();
+      stop(){stopped=true;clear();report("BGM 終了")},
+      faster(){},
+      level(v){play(v>=1?"hot":v>=.5?"debate":"calm")},
+      loud(yes){loud=yes;volume()},
+      pause(){playing=false;play(current,true)},
+      resume(){playing=true;play(current,true)},
+      toggle(){
+        ctx.resume().catch(()=>{});
+        muted=backup?false:!muted;
+        play(current,true);
       },
-      faster: () => {},
-      level: (v) => play(v >= 1 ? "hot" : v >= 0.5 ? "debate" : "calm"),
-      loud: (yes) => {
-        loud = yes;
-        fade();
-      },
-      pause: () => Object.values(tracks).forEach((a) => a.pause()),
-      resume: () => now && tracks[now].play().catch(() => {}),
-      get track() { return now; },
+      get track(){return current}
     };
   },
   // 論破のガラスが割れる「パリーン」（高い音のかけらをばらまく）

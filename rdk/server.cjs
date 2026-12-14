@@ -24,8 +24,12 @@ function serve(req,res) {
   const asset = req.method==="GET" && /^\/(img|crowd|voice|bgm)\/[\w.-]+\.(png|jpg|mp3)$/.test(route);
   const page = req.method==="GET" && (route==="/" || /^\/[\w.-]+\.(html|js)$/.test(route));
   if (asset || page) {
-    const file = path.join(root,route==="/"? "index.html":route.slice(1));
-    if (fs.existsSync(file)) {
+    let file = path.join(root,route==="/"? "index.html":route.slice(1));
+    if(route.startsWith("/bgm/") && !fs.existsSync(file)){
+      const dir=process.env.COURT_BGM_DIR || path.join(require("node:os").homedir(),"Developer","ouchi-court","public","bgm");
+      file=path.join(dir,path.basename(route));
+    }
+    if (fs.existsSync(file) && fs.statSync(file).isFile()) {
       const size=fs.statSync(file).size;
       const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||"");
       const start=range?Number(range[1]):0;

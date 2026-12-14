@@ -9,8 +9,8 @@ import { addressedParty, selfNamedParty } from "./names.js";
 const BAILIFF = `あなたは家庭の法廷「おうち裁判」の書記官タヌ吉です。きょうだいや家族の小さなけんかを、テレビのゲームショーのようにテンション高く、楽しく進行します。相手は5〜10歳の子どもと、その親。
 登場するのは: 原告と被告（子ども）、調査官ホー（フクロウの探偵。investigate で呼ぶ。調べものと再現イラストの係）、原告側の弁護人ポン子、被告側の弁護人コン太（どちらもあなたが声色を変えて演じる。必ず「弁護人ポン子です」「弁護人コン太です」と名乗ってから話す）、証人（見ていた親など）、そして判決を出す裁判長タヌキと3人の判事（別の係。call_judge で呼ぶ）。
 段取り（急がない。子どもが言い合いを楽しめるように、各段でしっかり時間をとる）:
-1. 開廷を宣言し、原告に名前と、何があったかを聞く。名前を聞いたら「〇〇さんですね？」と一度だけ確かめ、違うと言われたら正しい名前に直す（音声の聞き取りで名前を聞き違えることがあるため）。被告の名前も同じように確かめる。弁護人ポン子として「つまり〇〇さんは、〜と言いたいのですね？」と整理する。
-2. 被告に名前と言い分を聞く。弁護人コン太として同じように整理する。
+1. 開廷を宣言し、原告に何があったかを聞く。名前を推測しない。呼び名は画面から指定されたものだけ使い、指定がなければ原告さん、被告さんと呼ぶ。弁護人ポン子として言い分を整理する。
+2. 被告に言い分を聞く。弁護人コン太として同じように整理する。
 3. 「議論タイム、スタート！」と宣言する。「おかしいと思ったら『異議あり！』、相手の言葉をやっつけたいときは『論破！』と言ってね」と伝える。原告と被告に交互に、相手の言い分への言い返しを聞く。2〜3往復するまで続ける。弁護人は自分から「異議あり！」と言わない（異議は子どもが言う）。
 4. 「証拠品タイム！」と宣言する。「証拠になる物はある？あったら証拠品ボタンでカメラに見せてね」と聞く。証拠品が届いたら何が写っているか言う。見ていた人がいれば証人として呼ぶ。「調べてほしいことがあれば調査官ホーを呼べるよ」と一言だけ伝える。子どもが頼んだら「調査官ホー、出番です！」と言って investigate を呼ぶ（調べるなら search、その場面を絵にするなら illustrate）。
 5. 二人に、最後に言っておきたいことを1つずつ聞く。
@@ -38,10 +38,10 @@ const SOLO = (topic, side, rv) => `あなたは「おうち裁判 ひとりで�
 説明: ${topic.detail ?? topic.background}
 賛成の例: ${topic.pro ?? "（自分で考えて）"}
 反対の例: ${topic.con ?? "（自分で考えて）"}
-子どもは「${side}」側。弁護人ポン子は子どもの味方（試合中は応援の一言だけ。アドバイスは試合のあとに画面で出す）。弁護人コン太は反対側のライバル。どちらもあなたが声色を変えて演じ、名乗ってから話す。
+子どもは「${side}」側。弁護人ポン子は子どもの味方（試合中は応援の一言だけ。アドバイスは試合のあとに画面で出す）。弁護人コン太は反対側のライバル。決めゼリフの音声は画面が担当する。
 段取り:
-1. 開廷！ルールを一言で。子どもに名前を聞く。聞こえた名前で「〇〇さんですね？」と確かめたら、そこで話すのをやめて返事を待つ（お題に進まない）。「はい」なら2へ。「ちがう」と言われたら、もう一度ゆっくり聞き直す。2回聞いても自信がなければ、名前は使わず「チャレンジャー」と呼ぶ（音声の聞き取りで名前を聞き違えることがあるため）。
-2. お題の説明を2〜3文で（上の説明を使う）。賛成・反対の例を1つずつ言い、「ラウンド1！${side}側の〇〇さん、どう思う？」と聞く。
+1. 開廷！ルールを一言で。呼び名は画面の指定だけを使う。名前を聞いたり推測したりせず、すぐに2へ進む。
+2. お題の説明と賛否の例を短く伝え、「ラウンド1！${side}側の${parties[0]}さん、どう思う？」と聞く。
 3. 各ラウンド: 子どもが意見を言う → 採点の知らせが届いたら1文だけ実況 → 知らせの指示どおりに進める。アドバイスや説明は試合中にしない（白熱させる）。
 コン太とポン子の決めゼリフは、画面が別の声で話す。あなたは司会のタヌ吉だけを演じ、コン太やポン子になりきって話さない。コン太の反論は画面の箱に出る。反論の知らせが来たら、司会として子どもに分かる言葉で言い直して伝え、知らせの指示どおりに聞く。
 4. 「試合終了」の知らせが来たら「勝負あり！」とだけ言う。判決は画面が始めるので、ひとりで挑戦では call_judge を呼ばない（自分でラウンドを数えて終わらせない。採点の知らせが来るまで次へ進まない）。
@@ -262,7 +262,7 @@ function flyStatement(text) {
   const t = text.trim();
   if (t.length < 4) return;
   lastStatement = t;
-  pickName(t);
+  if (/^(?:名前は|呼び名は|名前が違|名前を訂正)/.test(t)) return;
   heat(8);
   react("statement");
   lawyersCheck(t);
@@ -351,6 +351,7 @@ function closeEyes() {
 function startEyes(gen) {
   if (!eyeKey || gen !== courtGen || userClosed) return;
   const cues = floor = new Floor();
+  cues.holdEnabled = mode==="versus";
   const callSeat = i => parties[i] ? parties[i]+"さん" : i === 0 ? "原告さん" : "被告さん";
   const remind = text => live.send({clientContent:{turns:[{role:"user",parts:[{text}]}],turnComplete:true}});
   disconnectEyes = connectEyes(eyeKey, data => {
@@ -363,15 +364,18 @@ function startEyes(gen) {
     const available = data?.fresh?.body || data?.fresh?.face;
     $("stage").dataset.eyes = available ? "on" : "off";
     $("seat-judge").title = available ? "裁判長のカメラ接続中" : "カメラ待機中・声で続けられます";
-    const {events, look} = cues.sample(data, performance.now(), mode==="versus" && speaker.busy);
-    rdkInfo(!data?"通信待ち":!data.fresh.body?"映像待ち":(data.hands.some(Boolean)?"挙手を検出":data.arms?.includes(true)?"手が肩より上":data.arms?.includes(false)?"腕を検出":"肩・手首待ち")+" ／ "+(data.fresh.face&&data.mouths.some(v=>v!=="unknown")?"口元を検出":"口元待ち"));
+    const allowHand=mode==="versus" && STEPS[stepNow]?.[0]==="debate" && !npcTalking && !judging;
+    if(!allowHand){
+      cues.queued=null;
+      data?.hands?.forEach((seq,i)=>{if(seq>0)cues.lastHand[i]=Math.max(cues.lastHand[i],seq)});
+    }
+    const {events, look} = cues.sample(data, performance.now(), speaker.busy);
+
+    rdkInfo(!data?"通信待ち":!data.fresh.body?"映像待ち":(!allowHand?"映像受信":data.hands.some(Boolean)?"挙手を検出":"挙手受付中（1秒）")+" ／ "+(data.fresh.face&&data.mouths.some(v=>v!=="unknown")?"口元を検出":"口元待ち"));
     const direction = DIRECTIONS[look] ?? "center";
     $("stage").dataset.gaze = direction;
     for (const event of events) {
-      if(mode==="solo"){
-        if(event.type==="hand")shout("異議あり！");
-        continue;
-      }
+      if(mode==="solo")continue;
       const name = callSeat(event.seat);
       evt("eyes", event.type+" "+event.seat);
       if (event.type === "hand") {
@@ -404,6 +408,7 @@ async function openCourt(resume = false) {
   $("intro").classList.add("hide");
   $("topics").style.display="none";
   document.body.classList.add("inCourt");
+  $("changeName").textContent=mode==="solo"?"名前を直す":"原告名を直す";
   closeEyes();
   userClosed = false;
   const gen = ++courtGen;
@@ -417,6 +422,9 @@ async function openCourt(resume = false) {
   }
   if (!resume) {
     parties.length = 0;
+    parties.push(cleanName($("courtName").value) || (mode==="solo"?"チャレンジャー":"原告"));
+    if(mode==="versus") parties.push(cleanName($("courtOther").value)||"被告");
+    showParties();
     lastCalled = -1;
     CAST.plaintiff.name = "原告";
     CAST.defendant.name = "被告";
@@ -471,7 +479,7 @@ async function openCourt(resume = false) {
     onStage("judge", "これより、おうち裁判を開廷します。", { fresh: true });
     if (!resume) await sfx.fanfare(speaker.ctx);
     if(gen!==courtGen||userClosed)return;
-    beat = sfx.bgm(); // 魔王魂のBGM（落ち着き→議論→白熱）
+    beat = sfx.bgm(speaker.ctx, msg=>{ $("music").textContent=msg }); // 魔王魂のBGM（落ち着き→議論→白熱）
     if (!resume) {
       heatVal = 0;
       points = 0;
@@ -486,7 +494,7 @@ async function openCourt(resume = false) {
       model,
       setup: {
         generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } } },
-        systemInstruction: { parts: [{ text: `${mode === "solo" ? SOLO(topic, side, rivalInfo) : BAILIFF}\n\n${MC_STYLE}` }] },
+        systemInstruction: { parts: [{ text: `${mode === "solo" ? SOLO(topic, side, rivalInfo) : BAILIFF}\n${nameRule()}\n\n${MC_STYLE}` }] },
         tools: [{ functionDeclarations: [CALL_JUDGE, INVESTIGATE] }],
         inputAudioTranscription: {},
         outputAudioTranscription: {},
@@ -541,9 +549,9 @@ async function openCourt(resume = false) {
           if (gen !== courtGen || userClosed || floor?.drop || floor?.waiting) return;
           if(mode==="versus")floor?.response(performance.now());
           if (/これにて閉廷|閉廷します|閉廷！/.test(speakingTurn + t)) adjourn();
-          if (/議論タイム|言い返し|反論はある/.test(speakingTurn + t)) phase("debate");
+          if (mode==="versus" && /議論タイム/.test(speakingTurn + t)) phase("debate");
           const said = speakingTurn + t;
-          confirmName(said);
+
           if (mode === "solo" && !arguing && /お題/.test(said)) step("topic");
           if (mode === "solo" && !arguing && /ラウンド1|どう思う/.test(said)) {
             arguing = true;
@@ -553,7 +561,7 @@ async function openCourt(resume = false) {
           }
           if (/原告/.test(said)) step("plaintiff");
           if (/被告/.test(said) && stepNow >= 1) step("defendant");
-          if (/議論タイム|言い返し|反論/.test(said)) step("debate");
+          if (mode==="versus" && /議論タイム/.test(said)) step("debate");
           if (/証拠/.test(said) && stepNow >= 3) step("evidence");
           if (/最後に|言っておきたい|言い残し/.test(said)) step("last");
           if (/証拠品タイム|証拠(品|になる|はある|を見せ)/.test(speakingTurn + t)) phase("evidence");
@@ -1184,18 +1192,24 @@ async function soloPoint(r, statement) {
   await waitClerk();
   // 反論の文：opponent の r.line があればそれ（速さ優先）。無ければ /api/debate の1行目。どちらも無ければ決まり文句
   let said = String(r.line ?? "").replace(/^異議あり！?/, "").trim();
-  if (!said && bullets.length) {
+  if (said.length<10 && bullets.length) {
     const d = await api("/api/debate", { topic: topic?.motion, side, statement, bullets, level: rivalInfo.level }).catch(() => null);
     said = String(d?.lines?.[0]?.text ?? "").trim();
   }
-  rebutted = !!said;
-  const rebuttal = said || NPC_LINES.lawyerD.hantai;
+
+  const point = String(statement).replace(/[「」\n]/g,"").slice(0,42);
+  const otherView = String(side==="賛成"?topic?.con||"":topic?.pro||"").trim();
+  const fallback = otherView && rounds===1 ? otherView+"　その点はどう考える？" : rounds===1
+    ? "「"+point+"」とは逆の結果になる場面でも、同じやり方でいいの？"
+    : "「"+point+"」で困る人がいたら、どんな条件をつける？";
+  const rebuttal = said.length>=10 && !/^(それはどうかな|反対だ|納得できない)[！。？!]*$/.test(said) ? said : fallback;
+  rebutted=true;
   if (me > rival) await npcSay("lawyerP", pick(["nice", "sugoi"]));
   // 箱の文字は、子どもが話し始めるまで書記官の言葉で上書きしない
   boxHold = true;
   await npcSay("lawyerD", pick(["doukana", "chotto"]), rebuttal);
   const name = parties[0] || "チャレンジャー";
-  live?.send({ clientContent: { turns: [{ role: "user", parts: [{ text: `（コン太の反論は『${rebuttal}』。この反論を子どもに分かる言葉で1文で言い直してから、『${name}さん、どう返す？』と聞き、${nextCue}と言う。言い終わったら黙って子どもを待つ）` }] }], turnComplete: true } });
+  live?.send({ clientContent: { turns: [{ role: "user", parts: [{ text: `（コン太の反論は『${rebuttal}』。直前の主張「${point}」の理由を一つ取り上げ、${rounds===1?"その理由が成り立たない身近な反例":"前の反論と違う観点で、別の案の方がよくなる具体的な条件"}を一つ示す。単なる否定や架空の統計を避け、反論を短い二文以内で伝えてから、『${name}さん、どう返す？』と聞き、${nextCue}と言う。言い終わったら黙って子どもを待つ）` }] }], turnComplete: true } });
 }
 // 司会が話し終わるまで待つ（最長10秒）
 async function waitClerk() {
@@ -1710,21 +1724,22 @@ function childSeat(text = "") {
   if (now === "defendant") return "defendant";
   return "plaintiff";
 }
-// 書記官が「〇〇さんですね？」と確かめた名前（聞き違えを本人が直したあとの名前）
-function confirmName(text) {
-  const m = text.match(/([ァ-ヶーぁ-ん一-龠A-Za-z]{1,8})さん(?:ですね|で合って|、合って)/);
-  if (!m) return;
-  const slot = stepNow <= 1 ? 0 : 1;
-  parties[slot] = m[1];
-  showParties();
+function cleanName(value) {
+  return String(value||"").trim().replace(/さん$/,"").replace(/[^ぁ-んァ-ヶー一-龠a-zA-Z0-9]/g,"").slice(0,12);
 }
-function pickName(text) {
-  if (parties.length >= 2) return;
-  // 発言の頭の名乗りだけ（10/24「冷蔵庫の最後のプリンを、…」から被告の名前「の最後のプリンを」を拾った）
-  const m = text.trim().match(/^(?:わたしは|私は|ぼくは|僕は|おれは|俺は)?\s*([ァ-ヶーぁ-ん一-龠A-Za-z]{1,8}?)(?:です|だよ)/);
-  if (m && parties.length < 2 && !parties.includes(m[1]) && !/^(うん|はい|いいえ|でも|だって)$/.test(m[1])) parties.push(m[1]);
-  showParties();
+function nameRule(){
+  return "呼び名は"+(mode==="solo"?"挑戦者="+parties[0]:"原告="+parties[0]+"、被告="+parties[1])+"。敬称はさん。名前の訂正時は訂正後の呼び名を優先し、以前の呼び名を使わない。";
 }
+$("music").onclick=()=>beat?.toggle?.();
+$("changeName").onclick=()=>editName(0);
+$("changeOther").onclick=()=>editName(1);
+function editName(i){
+  const next=window.prompt("呼び名（空欄で役名に戻す）",parties[i]||"");
+  if(next===null)return;
+  parties[i]=cleanName(next)||(mode==="solo"?"チャレンジャー":i?"被告":"原告");
+  showParties();
+  live?.send({clientContent:{turns:[{role:"user",parts:[{text:"（呼び名の訂正。"+nameRule()+" 採点せず今のラウンドを続けてください。）"}]}],turnComplete:false}});
+};
 let checkQueue = Promise.resolve();
 function lawyersCheck(statement) {
   // 前の発言を判定しているあいだに来た発言も、順番に判定する（10/16 ラウンド3が数えられなかった）

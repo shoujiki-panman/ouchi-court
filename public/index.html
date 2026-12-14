@@ -433,6 +433,11 @@ body.inCourt #intro,body.inCourt #topics{display:none!important}
 body.inCourt #status{display:block}
 #resetCourt{display:none;position:fixed;right:10px;top:8px;z-index:9999;padding:6px 10px;font-size:13px;transform:none}
 body.inCourt #resetCourt{display:block}
+#courtTools,#changeOther{display:none}
+body.inCourt #courtTools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+body.versus #changeOther{display:inline-block}
+.courtNames input{width: min(41vw,185px);padding:8px;background:#211832;border:1px solid #8973a3;color:white;border-radius:6px;font:14px system-ui}
+.courtNames input::placeholder{color:#e1d7f2}
 </style>
 </head>
 <body>
@@ -468,6 +473,7 @@ body.inCourt #resetCourt{display:block}
       <p class="about">AIの弁護人コン太と、<br>声で言い合う裁判ごっこ。<br><small>娯楽作品です。判決に法的な効力はありません。</small></p>
       <div class="rivalCard"><img src="img/lawyerD.png" alt=""><div><b class="display">ライバル コン太</b><span id="rivalLine">はじめての対決！</span></div></div>
       <div id="badgeShelf"></div>
+      <div class="courtNames"><input id="courtName" maxlength="12" placeholder="呼び名・原告（任意）" aria-label="自分の呼び名"><input id="courtOther" maxlength="12" aria-label="被告の呼び名" placeholder="被告（ふたり用のみ）"></div>
       <button id="solo" class="big display"><span>🎤 ひとりで挑戦（3ラウンド）</span></button>
       <button id="open" class="versusBtn display"><span>🆚 ふたりで対戦（けんかの裁判）</span></button>
     </div>
@@ -489,6 +495,7 @@ body.inCourt #resetCourt{display:block}
     <input id="pass" type="password">
   </div>
   <div id="cam"><video id="video" autoplay playsinline muted></video><br><button id="submitEv"><span>この証拠品を突きつける</span></button> <button id="cancelEv" class="sub"><span>やめる</span></button></div>
+  <div id="courtTools"><button class="mini" id="changeName">名前を直す</button> <button id="changeOther" class="mini">被告名を直す</button> <button class="mini" id="music">BGM 準備中</button></div>
   <div id="status"></div>
   <div id="evidence"></div>
   <!-- 会話の記録はコードが使うので残す（画面には出さない 10/21） -->

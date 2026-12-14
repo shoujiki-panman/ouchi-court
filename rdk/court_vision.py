@@ -11,7 +11,23 @@ def arm_offsets(group):
     def reliable(i):
         return (i < len(p) and math.isfinite(p[i].x) and math.isfinite(p[i].y)
                 and min(p[i].x, p[i].y) > 0)
-    return {i:p[i].y-p[i+4].y for i in (5,6) if reliable(i) and reliable(i+4)}
+    if not all(reliable(i) for i in (5,6)):
+        return {}
+    span=abs(p[5].x-p[6].x)
+    if span<35:
+        return {}
+    arms={}
+    for i in (5,6):
+        if not reliable(i+4):
+            continue
+        dy=p[i].y-p[i+4].y
+        if dy < -.14*span:
+            arms[i]=-1
+        elif (reliable(i+2) and dy>.55*span
+              and p[i+2].y-p[i+4].y>.32*span
+              and abs(p[i+4].x-(p[5].x+p[6].x)/2)>.32*span):
+            arms[i]=1
+    return arms
 
 
 def lip_change(previous, points):
@@ -77,31 +93,39 @@ class Mouth:
 class Hand:
     def __init__(self):
         self.last = self.fired = None
-        self.held = set()
-        self.ticks = 0
+        self.down = {}
+        self.armed = set()
+        self.high = {}
         self.up = None
-        self.armed = True
         self.seq = 0
 
     def feed(self, arms, now):
         arms = arms or {}
-        high = {i for i,v in arms.items() if v>0}
-        if not self.armed:
-            self.held.update(high)
-        down = self.held and all(arms.get(i,0)<-5 for i in self.held)
-        up = True if high else False if down or (arms and self.armed) else None
-        if self.last is None or now-self.last>.65 or self.up!=up:
-            self.ticks=0
-        self.ticks+=1
-        self.up,self.last=up,now
-        if up is False and self.ticks>=4:
-            self.armed=True
-            self.held.clear()
-        if up is True and self.armed and self.ticks>=3:
-            self.seq+=1
-            self.fired=now
-            self.held=high
-            self.armed=False
+        if self.last is None or now-self.last>.4:
+            self.down.clear()
+            self.armed.clear()
+            self.high.clear()
+        self.last=now
+        self.up = any(v>0 for v in arms.values()) if arms else None
+        for i in (5,6):
+            value=arms.get(i)
+            if value==-1:
+                self.down.setdefault(i, now)
+                if now-self.down[i]>=.4:
+                    self.armed.add(i)
+            else:
+                self.down.pop(i,None)
+            if value!=1 or i not in self.armed:
+                self.high.pop(i,None)
+                continue
+            self.high.setdefault(i,now)
+            if now-self.high[i]>=.9:
+                self.seq+=1
+                self.fired=now
+                self.armed.clear()
+                self.high.clear()
+                self.down.clear()
+                break
 
     def read(self, now):
         return self.seq if self.fired is not None and now-self.fired<1.25 else 0
@@ -129,7 +153,7 @@ class Vision:
                 value = arm_offsets(g)
                 if not value:
                     continue
-                x = statistics.mean(g.point[i].x for i in value)
+                x = (g.point[5].x+g.point[6].x)/2
             else:
                 rects = [r.rect for r in target.rois if r.type == "face"]
                 if len(rects) != 1 or len(g.point) != 106:

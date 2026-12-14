@@ -8,7 +8,7 @@ TROS Humble で /hobot_mono2d_body_detection と /hbmem_img の配信を先に�
 RDK_HOST=user@board RDK_ALIAS=known-host-name bash rdk/start.sh
 ```
 
-Chrome が開いたら「ひとりで挑戦」でお題と立場を選びます。挙手で異議ありの演出が出ます。判定は手首が肩より上に3フレーム、下に4フレームで再受付。「ふたりで対戦」は画面左が原告、右が被告。音量と口元の動きで話者を推定します。実機の首は動かしません。
+Chrome が開いたら「ひとりで挑戦」でお題と立場を選びます。ひとり用では挙手は無効です。ふたり用の議論タイムのみ、肩と肘を映し、腕を下げてから顔の横で約1秒挙げると異議ありになります。「ふたりで対戦」は画面左が原告、右が被告。音量と口元の動きで話者を推定します。実機の首は動かしません。
 
 「終了してタイトルへ」は現在のゲームを破棄します。接続を終了するには起動ターミナルで Control+C。次回は git pull --ff-only で更新できます。
 
@@ -16,3 +16,5 @@ Chrome が開いたら「ひとりで挑戦」でお題と立場を選びます�
 node --test tests/*.test.mjs
 python3 -m unittest discover -s tests -p test_arms.py
 ```
+
+呼び名は画面で任意入力し、試合中も修正できます。音声で推測した名前は席に保存しません。BGM は public/bgm、COURT_BGM_DIR（省略時は ~/Developer/ouchi-court/public/bgm）、公開版の順に探します。原曲を再生できないときは内蔵伴奏に切り替えます。

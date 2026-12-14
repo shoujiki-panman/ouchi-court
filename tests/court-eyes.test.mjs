@@ -95,7 +95,7 @@ test("real game callbacks stop queued audio, discard late handoff, keep the firs
     fetch:async()=>({ok:true,json:async()=>({})}),
     connectEyes:(_,receive)=>{capture=receive;return ()=>closed++},
     Live:class{close(){} constructor({on}){liveOn=on} send(m){sent.push(m)} toolResponse(m){sent.push(m)}},
-    Speaker:class{play(){plays++;this.busy=true}stop(){this.busy=false;stopped++}},
+    Speaker:class{clip(){}play(){plays++;this.busy=true}stop(){this.busy=false;stopped++}},
     startMic:async()=>()=>{},addressedParty:()=>-1,selfNamedParty:()=>-1,
     sfx:{bgm:()=>({faster(){},level(){},loud(){}}),fanfare(){},objection(){}},
   };
@@ -123,13 +123,18 @@ test("real game callbacks stop queued audio, discard late handoff, keep the firs
   liveOn.heard("まだ");
   liveOn.turnComplete();
   clock=4200;
+  capture(signal("still","still",[1,0]));
+  assert.notEqual(get("shout").textContent,"異議あり！");
+  liveOn.said("議論タイム、スタート！");
   capture(signal("still","still",[0,1]));
   assert.equal(get("shout").textContent,"異議あり！");
+  liveOn.turnComplete(); clock+=700;
+  capture(signal());
   assert.match(JSON.stringify(sent.at(-1)),/被告さん/);
   scope.close();
   assert.equal(closed,1);
 });
-test("solo choice, round one and camera objection",async()=>{
+test("solo round ignores gestures and respects explicit name corrections",async()=>{
   let clock=0, capture, liveOn, stopped=0, closed=0, plays=0;
   const sent=[], dom=new Map();
   const el=()=>({style:{setProperty(){}},dataset:{},classList:{contains(){return false},add(){},remove(){},toggle(){}},
@@ -144,7 +149,7 @@ test("solo choice, round one and camera objection",async()=>{
     fetch:async()=>({ok:true,json:async()=>({topics:[{motion:"テスト",detail:"説明"}],level:1,bullets:[]})}),
     connectEyes:(_,receive)=>{capture=receive;return ()=>closed++},
     Live:class{close(){} constructor({on}){liveOn=on} send(m){sent.push(m)} toolResponse(m){sent.push(m)}},
-    Speaker:class{play(){plays++;this.busy=true}stop(){this.busy=false;stopped++}},
+    Speaker:class{clip(){}play(){plays++;this.busy=true}stop(){this.busy=false;stopped++}},
     startMic:async()=>()=>{},addressedParty:()=>-1,selfNamedParty:()=>-1,
     sfx:{bgm:()=>({faster(){},level(){},loud(){}}),fanfare(){},objection(){}},
   };
@@ -155,6 +160,7 @@ test("solo choice, round one and camera objection",async()=>{
   get("topics").querySelectorAll=()=>[button];
   get("topicList").querySelectorAll=()=>[];
   get("topicList").querySelector=()=>el();
+  get("courtName").value="シュウ";
   await get("solo").onclick();
   await button.onclick();
   await new Promise(r=>setImmediate(r));
@@ -163,6 +169,11 @@ test("solo choice, round one and camera objection",async()=>{
   assert.match(get('steps').innerHTML,/class="now">ラウンド1/);
   assert.match(get('steps').innerHTML,/ラウンド3/);
   capture(signal("unknown","unknown",[1,0]));
-  assert.equal(get("shout").textContent,"異議あり！");
-  assert.match(get("rdkinfo").textContent,/挙手/);
+  assert.notEqual(get("shout").textContent,"異議あり！");
+  assert.match(get("rdkinfo").textContent,/映像受信/);
+  scope.window.prompt=()=>"しゅうた";
+  get("changeName").onclick();
+  assert.match(JSON.stringify(sent.at(-1)),/しゅうた/);
+  liveOn.said("シュウさんですね？");
+  assert.equal(vm.runInNewContext("parties[0]",scope),"しゅうた");
 });

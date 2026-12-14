@@ -85,7 +85,7 @@ export class Floor {
       events.push(this.queued);
       this.queued = null;
     }
-    if (this.side >= 0 && only === this.side && mouths[only] === "open" &&
+    if (this.holdEnabled !== false && this.side >= 0 && only === this.side && mouths[only] === "open" &&
         isMC && now-this.replyAt <= 2300 && now-this.contactAt < 4700 &&
         now >= this.coolUntil && !this.waiting && !this.drop) {
       this.interruptedSide = this.side;
