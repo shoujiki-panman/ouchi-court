@@ -61,13 +61,13 @@ const deviceLabels={
 // Keep the game playable without pairing, on stream loss or in a hidden tab.
 export function startCase(root,hit,close,watch=watchCase,onScene=()=>{}) {
   let index=0, misses=0, phase="", ready=false, stopped=false;
-  let armingAt=Infinity, neutral=-1, lifted=false, hintShown=false;
+  let armingAt=Infinity, neutral=-1, neutralTrack=null, lifted=false, hintShown=false;
   let latest=null;
   const lowered=[false,false];
   const cues=new Floor();
   const dialog=root.closest("dialog");
   function draw(who,title,quote,action,buttons,caption="") {
-    neutral=-1;lifted=hintShown=false;
+    neutral=-1;neutralTrack=null;lifted=hintShown=false;
     root.innerHTML=`<div class="caseScene" data-actor="${who}" data-step="${phase}">
       <div class="caseArt"><img src="img/${who}.png" alt=""><strong>${cast[who]}</strong></div>
       <div class="testimony">
@@ -192,12 +192,14 @@ export function startCase(root,hit,close,watch=watchCase,onScene=()=>{}) {
     if(!cues.conflict && data?.fresh.face && !lifted && !data.lift?.some(Boolean)){
       const seats=[0,1].filter(i=>data.mouths[i]==="still");
       neutral=seats.length===1?seats[0]:-1;
+      neutralTrack=data.tracks?.[neutral]??null;
     }
-    if(phase==="choose" && neutral===lift && lifted && !hintShown)hint();
+    if(phase==="choose" && neutral===lift && lifted && !hintShown &&
+        neutralTrack===(data.tracks?.[lift]??null))hint();
     if(canSubmit && ready && events.some(e=>e.type==="hand"))reveal();
     const direction=DIRECTIONS[look]||"center";
     status(data,direction);
     return direction;
-  },()=>root.querySelector(".casePartner").dataset.mood);
+  },()=>stopped || !dialog.open || globalThis.document?.hidden ? "rest" : root.querySelector(".casePartner").dataset.mood);
   return ()=>{stopped=true;disconnect?.()};
 }

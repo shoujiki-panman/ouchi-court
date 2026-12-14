@@ -130,3 +130,42 @@ test("story assets are wired into the title, cast, duel and local server",()=>{
   assert.match(src("arcade.js"),/querySelector\("\.timeRail i"\)/);
   assert.match(src("arcade.css"),/top:var\(--headroom\);bottom:var\(--floor\)/);
 });
+test("a smile from a different camera track cannot reveal the previous player's hint",t=>{
+  const f=theatre(t);
+  f.press();
+  f.poll({...frame([0,0],true),tracks:["A",null]},100);
+  f.poll({...frame([0,0],true,true),tracks:["B",null]},220);
+  assert.equal(f.root.querySelector(".caseTip").textContent,"");
+  f.poll({...frame([0,0],true),tracks:["B",null]},340);
+  f.poll({...frame([0,0],true,true),tracks:["B",null]},460);
+  assert.match(f.root.querySelector(".caseTip").textContent,/スタックちゃん/);
+});
+test("paired story sends faces only if the active Wi-Fi bridge supports them",async t=>{
+  const originalFetch=globalThis.fetch;
+  const originalTimer=globalThis.setTimeout;
+  t.after(()=>{
+    globalThis.fetch=originalFetch;
+    globalThis.setTimeout=originalTimer;
+    takePairing({hash:""},{});
+  });
+  takePairing({hash:"#court-eyes="+"k".repeat(32)},{replaceState(){}});
+  const requests=[];
+  const snapshots=[
+    {...frame(),expressions:true,output:"wifi-ready"},
+    {...frame(),expressions:false},
+    {...frame(),expressions:true},
+    null
+  ];
+  let next;
+  globalThis.setTimeout=(f,ms)=>{if(ms===75 || ms===700)next=f;return 1};
+  globalThis.fetch=async(url,req)=>{
+    assert.equal(url,"http://127.0.0.1:8765/eyes");
+    requests.push(JSON.parse(req.body));
+    return {ok:true,json:async()=>snapshots.shift()};
+  };
+  const stop=watchCase(()=>"right",()=>"wow");
+  await new Promise(resolve=>setImmediate(resolve));
+  for(let i=0;i<3;i++)await next();
+  stop();
+  assert.deepEqual(requests,[{look:"center"},{look:"right"},{look:"right"},{look:"right",face:"wow"}]);
+});
