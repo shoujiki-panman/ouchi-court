@@ -14,6 +14,8 @@ export class Floor {
     this.reset();
   }
   reset() {
+    this.handUntil=-Infinity;
+    this.handSeat=-1;
     this.side = -1;
     this.owner = [null,null];
     this.previousTrack = null;
@@ -99,6 +101,10 @@ export class Floor {
     if (!this.conflict && raised.length && !this.waiting && !this.drop && this.objection(now)) {
       // Both raised: invite the other seat first, leave the second in the MC's cue.
       const seat = raised.length === 2 && this.side >= 0 ? 1-this.side : raised[0];
+      if (raised.length===1){
+        this.handUntil=now+1500;
+        this.handSeat=seat;
+      }
       events.push({type:"hand",seat});
       this.queued = {type:"invite",seat,both:raised.length === 2};
       this.coolUntil = now+1700;
@@ -129,7 +135,8 @@ export class Floor {
     const lift = !this.conflict && smiles.length===1 && !moving.length ? smiles[0] : -1;
     // A silent reaction may draw attention, never transfer a speaking turn.
     const look = this.side<0 && !isMC && now-this.voiceAt>800 ? lift : this.side;
-    return {events,look:moving.length>1?-1:look,lift};
+    if (!data?.fresh?.body || this.conflict) this.handUntil=-Infinity;
+    return {events,look:moving.length>1?-1:now<this.handUntil?this.handSeat:look,lift};
   }
 }
 

@@ -197,3 +197,10 @@ test("silent expression draws gaze without a speaker or interruption",()=>{
   assert.equal(f.sample(r,600,true).look,-1);
   assert.equal(f.sample(null,900,false).look,-1);
 });
+test("a deliberate hand directs gaze briefly with no face stream",()=>{
+  const f=new Floor();
+  const hand={...signal("unknown","unknown",[0,1]),fresh:{body:true,face:false}};
+  assert.equal(f.sample(hand,10,false).look,1);
+  assert.equal(f.participant(10),-1);
+  assert.equal(f.sample(hand,1600,false).look,-1);
+});

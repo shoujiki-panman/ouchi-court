@@ -22,9 +22,15 @@ def run():
         if graph and graph.poll() is not None:
             print('顔検出を開始できませんでした。挙手のみで続けます。')
             graph=None
-        threading.Thread(target=watch,daemon=True).start()
+
         sys.argv=['court_eyes.py','--origin','http://127.0.0.1:8899']
         port=os.environ.get("COURT_GAZE","off")
+        wifi=None
+        if port=="wifi":
+            from wifi_gaze import WifiGaze
+            wifi=WifiGaze(*sys.stdin.readline().strip().split())
+            port="off"
+        threading.Thread(target=watch,daemon=True).start()
         if port=="pair":
             import glob
             def ports():
@@ -44,7 +50,10 @@ def run():
                 print("USB ポートを特定できません。画面のみで続けます。",flush=True)
         if port!="off":
             sys.argv.extend(["--usb",port])
-        court_eyes.main()
+        try:
+            court_eyes.main(wifi)
+        finally:
+            if wifi: wifi.close()
     finally:
 
         for sig in (signal.SIGINT,signal.SIGTERM,signal.SIGKILL):

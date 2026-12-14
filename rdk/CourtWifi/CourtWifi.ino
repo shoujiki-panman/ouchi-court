@@ -1,0 +1,140 @@
+// Optional stationary K151, M5StackChan 1.1.1. Never use on a walking base.
+#include <Arduino.h>
+#include <M5StackChan.h>
+#include <WiFi.h>
+#include <WiFiUdp.h>
+#include <Preferences.h>
+#include <mbedtls/md.h>
+#include <esp_system.h>
+
+WiFiUDP udp;
+Preferences settings;
+bool armed=false,online=false;
+int target=0;
+uint32_t heartbeat=0,lastPrompt=0;
+uint64_t sequence=0;
+uint8_t key[8];
+String line;
+
+void paint(int side){
+  auto& lcd=M5StackChan.Display();
+  int x=lcd.width()/2,y=lcd.height()/2;
+  lcd.fillScreen(TFT_BLACK);
+  lcd.setTextColor(TFT_WHITE,TFT_BLACK);
+  lcd.setTextSize(2);
+  lcd.setCursor(10,10);
+  if(!online) lcd.print("WiFi setup / connecting");
+  else if(!armed){
+    lcd.print(WiFi.localIP().toString());
+    lcd.setCursor(10,lcd.height()-30);
+    for(auto b:key) lcd.printf("%02X",(unsigned)b);
+  }
+  for(int s : {-1,1}){
+    lcd.fillCircle(x+s*58,y-13,28,TFT_WHITE);
+    lcd.fillCircle(x+s*58+side*11,y-13,15,TFT_BLACK);
+    lcd.fillCircle(x+s*58+side*11+4,y-18,4,TFT_WHITE);
+  }
+  lcd.drawLine(x-17,y+27,x,y+33,TFT_WHITE);
+  lcd.drawLine(x,y+33,x+17,y+27,TFT_WHITE);
+  lcd.fillCircle(lcd.width()-14,14,6,armed?TFT_GREEN:TFT_YELLOW);
+}
+
+void disarm(){
+  armed=false;
+  M5StackChan.Motion.stop();
+  M5StackChan.Motion.setTorqueEnabled(false);
+  target=0;
+  paint(0);
+}
+
+bool tagPacket(const uint8_t* msg,uint8_t* out){
+  auto md=mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  return md && mbedtls_md_hmac(md,key,sizeof key,msg,9,out)==0;
+}
+
+void receiveGaze(){
+  int n=udp.parsePacket();
+  if(!n)return;
+  uint8_t data[25],tag[32];
+  int got=udp.read(data,sizeof data);
+  while(udp.available())udp.read();
+  if(n!=25 || got!=25 || !tagPacket(data,tag))return;
+  uint8_t diff=0;
+  for(int i=0;i<16;i++)diff|=data[9+i]^tag[i];
+  if(diff || !(data[8]=='L'||data[8]=='R'||data[8]=='C'))return;
+  uint64_t seq=0;
+  for(int i=0;i<8;i++)seq=(seq<<8)|data[i];
+  if(seq<=sequence)return;
+  sequence=seq;
+  heartbeat=millis();
+  int side=data[8]=='L'?-1:data[8]=='R'?1:0;
+  if(armed && side!=target){
+    target=side;
+    M5StackChan.Motion.moveX(-side*160,180);
+    paint(side);
+  }
+  data[8]=armed?1:0;
+  if(!tagPacket(data,tag))return;
+  memcpy(data+9,tag,16);
+  if(udp.beginPacket(udp.remoteIP(),udp.remotePort())){
+    udp.write(data,sizeof data);
+    udp.endPacket();
+  }
+}
+
+void setup(){
+  M5StackChan.begin();
+  Serial.begin(115200);
+  disarm();
+  WiFi.mode(WIFI_STA);
+  WiFi.persistent(false);
+  settings.begin("court",false);
+  String ssid=settings.getString("ssid","");
+  if(ssid.length())WiFi.begin(ssid.c_str(),settings.getString("pass","").c_str());
+}
+
+void loop(){
+  M5StackChan.update();
+  uint32_t now=millis();
+  if(online && WiFi.status()!=WL_CONNECTED){
+    online=false;
+    sequence=0;
+    udp.stop();
+    disarm();
+  }
+  if(armed && uint32_t(now-heartbeat)>1200)disarm();
+  if(!online && WiFi.status()==WL_CONNECTED && udp.begin(48765)){
+    online=true;
+    esp_fill_random(key,sizeof key);
+    paint(0);
+  }
+  if(M5StackChan.TouchSensor.wasPressed()){
+    if(armed)disarm();
+    else if(online && sequence && uint32_t(now-heartbeat)<550){
+      armed=true;
+      M5StackChan.Motion.setTorqueEnabled(true);
+      M5StackChan.Motion.moveX(0,180);
+      paint(0);
+    }
+  }
+  if(online)receiveGaze();
+  if(!armed && uint32_t(now-lastPrompt)>1000){
+    lastPrompt=now;
+    Serial.println("COURTWIFI-K151-1");
+  }
+  for(int i=0;i<128 && Serial.available();i++){
+    char c=Serial.read();
+    if(c=='\r')continue;
+    if(c!='\n'){if(line.length()<128)line+=c;continue;}
+    int cut=line.indexOf('\t',4);
+    if(!armed && line.startsWith("SET\t") && cut>4 && cut<=36 && line.length()-cut-1<=63){
+      settings.putString("ssid",line.substring(4,cut));
+      settings.putString("pass",line.substring(cut+1));
+      Serial.println("COURTWIFI-SAVED");
+      delay(200);
+      ESP.restart();
+    }
+    line="";
+  }
+  delay(5);
+}

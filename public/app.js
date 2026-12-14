@@ -375,7 +375,7 @@ function startEyes(gen) {
     const info=$("rdkinfo");
     if(info.style)info.style.pointerEvents=cues.conflict?"auto":"none";
     info.onclick=cues.conflict?()=>cues.reset():null;
-    const robot=data?.output==="usb"?"USB送信":data?.output==="fault"?"USBエラー":"画面のみ";
+    const robot=({"wifi-wait":"本体の応答待ち","wifi-ready":"Wi-Fi接続・頭にタッチ","wifi-on":"首振りON",usb:"USB送信",fault:"USBエラー"})[data?.output] || "画面のみ";
     const face=!data?.fresh.face?"顔待ち":cues.conflict?"着席後ここを押して再判定":seat>=0?
       (mode==="solo"?callSeat(0):callSeat(seat))+" 発言中":lift>=0?(lift?"右":"左")+"の口角↑":
       (data.faces??0)+"人検出";

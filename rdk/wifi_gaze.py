@@ -1,0 +1,60 @@
+"""Signed one-way gaze commands with signed robot acknowledgements."""
+import hmac
+import ipaddress
+import socket
+import struct
+import threading
+import time
+
+class WifiGaze:
+    def __init__(self, address, code):
+        ip=ipaddress.IPv4Address(address)
+        if not any(ip in ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')):
+            raise ValueError('Use the local IP displayed on CourtGaze')
+        self.key=bytes.fromhex(code)
+        if len(self.key)!=8:
+            raise ValueError('CourtGaze code must be 16 hex digits')
+        self.sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+        self.sock.connect((str(ip),48765))
+        self.sock.setblocking(False)
+        self.lock=threading.Lock()
+        self.last=self.ack=float('-inf')
+        self.seq=0
+        self.armed=False
+
+    @property
+    def status(self):
+        if time.monotonic()-self.ack>1.2:
+            return 'wifi-wait'
+        return 'wifi-on' if self.armed else 'wifi-ready'
+
+    def sign(self,payload):
+        return hmac.digest(self.key,payload,'sha256')[:16]
+
+    def send(self,side,now):
+        with self.lock:
+            try:
+                for _ in range(8):
+                    packet=self.sock.recv(64)
+                    if len(packet)!=25 or packet[8] not in (0,1):
+                        continue
+                    if not hmac.compare_digest(self.sign(packet[:9]),packet[9:]):
+                        continue
+                    seq=int.from_bytes(packet[:8],'big')
+                    if self.seq==seq and now-self.last<.65:
+                        self.armed=bool(packet[8])
+                        self.ack=now
+            except OSError:
+                pass
+            if now-self.last<.15:
+                return
+            self.seq=max(self.seq+1,time.time_ns()//1000000)
+            self.last=now
+            msg=struct.pack('>Qc',self.seq,{'left':b'L','right':b'R','center':b'C'}[side])
+            try:
+                self.sock.send(msg+self.sign(msg))
+            except OSError:
+                pass
+
+    def close(self):
+        self.sock.close()

@@ -104,13 +104,15 @@ def handler(origin, key, vision, gaze):
                 return self.respond(400)
             snapshot = vision.snapshot()
             if not snapshot["fresh"]["face"] or all(v == "unknown" for v in snapshot["mouths"]):
-                side = "center"
+                seat={"left":0,"right":1}.get(side)
+                if seat is None or not snapshot["fresh"]["body"] or not snapshot["hands"][seat]:
+                    side = "center"
             gaze.send(side, time.monotonic())
             self.respond(200, dict(snapshot, output=gaze.status))
     return Handler
 
 
-def main():
+def main(wifi=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://localhost:8787")
     parser.add_argument("--flip", action="store_true", help="plaintiff is on camera right")
@@ -134,7 +136,7 @@ def main():
         except (OSError,termios.error) as error:
             print("CourtGaze 接続失敗", error, flush=True)
     vision = Vision(flip=args.flip)
-    gaze = Gaze(port, args.invert)
+    gaze = wifi or Gaze(port, args.invert)
     if args.usb and not port:
         gaze.status = "fault"
     rclpy.init(args=[])
