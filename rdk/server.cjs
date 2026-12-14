@@ -60,7 +60,10 @@ function serve(req,res) {
 module.exports=serve;
 if(require.main===module){
   const server=http.createServer(serve);
-  server.on("error",e=>{console.error(e.code==="EADDRINUSE"?"旧版の起動ターミナルで Control+C を押してください":e.message);process.exit(1)});
-  server.listen(8899,"127.0.0.1",()=>fs.writeFileSync(process.argv[2],"ready"));
+  server.on("error",e=>{console.error(e.code==="EADDRINUSE"?"ポート 8899 は使用中です。おうち裁判を開いている場合は元のタブを確認してください。":e.message);process.exit(1)});
+  server.listen(8899,"127.0.0.1",()=>{
+    if(process.argv[2]) fs.writeFileSync(process.argv[2],"ready");
+    else console.log("おうち裁判 http://"+host+"/  終了は Control+C");
+  });
   setInterval(()=>{if(process.ppid===1)process.exit()},3000);
 }
