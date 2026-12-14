@@ -6,7 +6,7 @@ const path = require("node:path");
 const host = "127.0.0.1:8899";
 const base = "https://ouchi-court.panman.workers.dev";
 const root = path.join(__dirname, "../public");
-const types = {html:"text/html; charset=utf-8",js:"text/javascript; charset=utf-8",
+const types = {css:"text/css",html:"text/html; charset=utf-8",js:"text/javascript; charset=utf-8",
   jpg:"image/jpeg",png:"image/png",mp3:"audio/mpeg"};
 
 function serve(req,res) {
@@ -22,7 +22,7 @@ function serve(req,res) {
   const api = req.method==="POST" && /^\/api\/[a-z-]+$/.test(route)
     && req.headers.origin==="http://"+host;
   const asset = req.method==="GET" && /^\/(img|crowd|voice|bgm)\/[\w.-]+\.(png|jpg|mp3)$/.test(route);
-  const page = req.method==="GET" && (route==="/" || /^\/[\w.-]+\.(html|js)$/.test(route));
+  const page = req.method==="GET" && (route==="/" || /^\/[\w.-]+\.(html|js|css)$/.test(route));
   if (asset || page) {
     let file = path.join(root,route==="/"? "index.html":route.slice(1));
     if(route.startsWith("/bgm/") && !fs.existsSync(file)){

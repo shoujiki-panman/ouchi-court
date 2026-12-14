@@ -489,7 +489,7 @@ async function openCourt(resume = false) {
     onStage("judge", "これより、おうち裁判を開廷します。", { fresh: true });
     if (!resume) await sfx.fanfare(speaker.ctx);
     if(gen!==courtGen||userClosed)return;
-    beat = sfx.bgm(speaker.ctx, msg=>{ $("music").textContent=msg }); // 魔王魂のBGM（落ち着き→議論→白熱）
+    beat = sfx.bgm(speaker.ctx, msg=>{ $("music").textContent=msg },window.courtMuted===true); // 魔王魂のBGM（落ち着き→議論→白熱）
     if (!resume) {
       heatVal = 0;
       points = 0;
@@ -1059,13 +1059,16 @@ function earnBadges(result) {
 }
 function showShelf() {
   const have = store.get("ouchi.badges", []);
-  const next = BADGES.find((b) => !have.includes(b.id));
-  // タイトルはバッジの1行（「バッジ 5/13｜つぎ：…」）だけ。アイコンの列と試合の記録は出さない（10/21）
-  $("badgeShelf").innerHTML = `<div class="next">バッジ ${have.length}/${BADGES.length}${next ? `｜つぎ：${next.icon} ${next.how}` : "｜ぜんぶ集めた！"}</div>`;
+  $("badgeShelf").textContent = "バッジ "+BADGES.filter(b=>have.includes(b.id)).length+"/"+BADGES.length;
+  $("prizeList").innerHTML=BADGES.map(b=>`<div class="${have.includes(b.id)?"won":""}"><b>${esc(b.icon)} ${esc(b.name)}</b><small>${esc(b.how)}</small></div>`).join("");
 }
 showShelf();
 function showSoloScore() {
   const label = gameOver ? "試合終了" : extraRound ? "⚡延長戦 ×2" : suddenDeath ? "サドンデス" : rounds >= 3 ? "試合終了" : rounds === 2 ? "最終ラウンド ×2" : `ラウンド ${rounds + 1}/3`;
+  const gap = soloScore.player - soloScore.rival;
+  $("soloScore").dataset.lead = !gap ? "tie" : gap > 0 ? "player" : "fox";
+  $("soloScore").dataset.round = label;
+  $("soloScore").style.setProperty?.("--lead", (50+Math.max(-42,Math.min(42,gap*4)))+"%");
   $("soloScore").innerHTML = `<span class="me">あなた ${soloScore.player}</span><span class="vs">-</span><span class="rival">${soloScore.rival} コン太</span><small>${label}｜コン太 Lv${esc(rivalInfo.level)}</small>`;
 }
 // 採点（10/16「勝敗は結構条件凝っていて欲しい」）
@@ -1178,6 +1181,7 @@ async function soloPoint(r, statement) {
   let end = "";
   if (rounds >= 3 && !suddenDeath && soloScore.player === soloScore.rival) {
     suddenDeath = true;
+    showSoloScore();
     end = "同点！サドンデスに突入。次の1ラウンドで勝った方の勝ち、得点は2倍。「サドンデス！」と叫んで、最後のラウンドへ。";
     shout("サドンデス！");
   } else if (rounds === 3 && !extraRound && Math.abs(soloScore.player - soloScore.rival) <= 2 && Math.random() < 0.5) {
@@ -1190,6 +1194,7 @@ async function soloPoint(r, statement) {
     end = "試合終了！「勝負あり！」とだけ言ってください（判決はこちらで始めます）。";
     shout("勝負あり！");
     gameOver = true;
+    showSoloScore();
     clearInterval(soloClock);
     $("feverClock").textContent = "";
     setTimeout(() => judge({ name: "call_judge", id: null, args: {} }), 1500);
@@ -1197,7 +1202,9 @@ async function soloPoint(r, statement) {
   step(end.startsWith("試合終了") ? "verdict" : `r${Math.min(rounds + 1, 3)}`);
   // 次のラウンドの前に：（よかったらポン子がほめる）→ コン太の反論を箱に出す → 書記官が言い直して子どもに聞く
   // 論破タイム（流れる文を撃つ）は使わない（10/22「反論のところよくわからなかった」「自分の声が後回し」）
-  const nextCue = `「ラウンド${rounds + 1}！」${rounds + 1 === 3 ? "（最終ラウンド！得点2倍と煽る）" : ""}`;
+  const gap = soloScore.player - soloScore.rival;
+  const stakes = gap===0 ? "同点！ 次のひと言が勝負だ！" : gap>0 ? gap+"点リード！ 守り切れるか？" : -gap+"点差！ 逆転を狙え！";
+  const nextCue = rounds===2 ? `「最終ラウンド！ 得点２倍！ ${stakes}」` : "「ラウンド２！」";
   live?.send({ clientContent: { turns: [{ role: "user", parts: [{ text: `（ラウンド${rounds}の採点: 子ども+${me}（${parts.join("・")}）、コン太+${rival}。合計 あなた${soloScore.player} - ${soloScore.rival}コン太。理由「${r.why}」。${end || "実況は1文だけ。このあとコン太の反論が画面に出るので、知らせが来るまで黙って待つ。"}）` }] }], turnComplete: true } });
   if (end) return;
   await waitClerk();
@@ -1629,7 +1636,7 @@ if (challenge) {
   const el = document.createElement("div");
   el.className = "challenge display";
   el.textContent = `📣 挑戦状がとどいた！「${challenge.topic}」で ${challenge.score}点。超えられる？`;
-  $("intro").insertBefore(el, $("solo"));
+  $("challengeBox").append(el);
 }
 function earnShareBadge() {
   const have = store.get("ouchi.badges", []);
@@ -1848,7 +1855,8 @@ $("solo").onclick = async () => {
   $("topics").innerHTML = "<p>お題を用意しています…</p>";
   $("topics").style.display = "block";
   try {
-    const { topics } = await api("/api/topics");
+    const { topics } = await Promise.race([api("/api/topics"),new Promise((_,reject)=>setTimeout(()=>reject(new Error("応答がありません")),12000))]);
+    if(!Array.isArray(topics)||!topics.length)throw new Error("お題がありません");
     // いま話題を先に、定番はまぜて。🔀 で次の4つ（10/16「テーマはシャッフルできない？」）
     const mix = (a) => a.map((t) => [Math.random(), t]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
     // いま話題を先に、そのあとはAIの新作と定番をまぜる
@@ -1873,8 +1881,8 @@ $("solo").onclick = async () => {
       $("topicList").querySelector(".topic").classList.add("chosen");
     };
     $("topics").innerHTML =
-      `<div class="pickRow"><button id="topicBack" class="mini">← もどる</button><span class="pick">お題をえらぼう</span><button id="shuffle" class="mini">🔀 ほかのお題</button></div><div id="topicList"></div>` +
-      `<div class="sides"><button class="side" data-s="賛成"><span>👍 賛成</span></button><button class="side sub" data-s="反対"><span>👎 反対</span></button></div>`;
+      `<div class="pickRow"><button id="topicBack" class="mini">← もどる</button><span class="pick">お題をえらぼう</span><button id="shuffle" class="mini">↻ 入れかえ</button></div><div id="topicList"></div>` +
+      `<div class="sides"><button class="side" data-s="賛成"><span>賛成で挑む</span></button><button class="side sub" data-s="反対"><span>反対で挑む</span></button></div>`;
     draw();
     $("topicBack").onclick = () => {
       $("topics").style.display = "none";
@@ -1909,14 +1917,16 @@ $("solo").onclick = async () => {
       } catch {}
       $("topics").style.display = "none";
       // お題は1行。くわしくは開いたときだけ（PCでスクロールが要った 10/16）
-      $("topicCard").innerHTML = `<details><summary><b>お題：${esc(topic.motion)}</b> <small>あなたは「${esc(side)}」側・くわしく ▾</small></summary><p>${esc(topic.detail ?? topic.background)}</p><div class="pc"><span>👍 賛成：${esc(topic.pro ?? "？")}</span><span>👎 反対：${esc(topic.con ?? "？")}</span></div>${topic.source && safeUrl(topic.source.url) ? `<small>話題のもと：<a href="${esc(safeUrl(topic.source.url))}" target="_blank" rel="noopener noreferrer">${esc(topic.source.title)}</a></small>` : ""}</details>`;
+      $("topicCard").innerHTML = `<details><summary><b>お題：${esc(topic.motion)}</b> <small>あなたは「${esc(side)}」側・くわしく ▾</small></summary><p>${esc(topic.detail ?? topic.background)}</p><div class="pc"><span>賛成：${esc(topic.pro ?? "？")}</span><span>反対：${esc(topic.con ?? "？")}</span></div>${topic.source && safeUrl(topic.source.url) ? `<small>話題のもと：<a href="${esc(safeUrl(topic.source.url))}" target="_blank" rel="noopener noreferrer">${esc(topic.source.title)}</a></small>` : ""}</details>`;
       $("topicCard").style.display = "block";
       showHintCards();
       shout("あなた VS コン太");
       openCourt(false);
     }));
   } catch (e) {
-    $("topics").innerHTML = `<p>お題を取れませんでした: ${esc(e.message)}</p>`;
+    $("topics").innerHTML = `<p>お題を取得できませんでした。 ${esc(e.message)}</p><button id="pickBack">タイトルへ</button> <button id="pickRetry">もう一度</button>`;
+    $("pickBack").onclick=()=>{$("topics").style.display="none";$("intro").classList.remove("hide")};
+    $("pickRetry").onclick=()=>$("solo").click();
   }
 };
 $("resume").onclick = () => openCourt(true);

@@ -214,20 +214,8 @@
   /* タイトル画面 */
   #intro { position: absolute; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; background: radial-gradient(ellipse at center, rgba(40,8,60,.78), rgba(0,0,0,.96)); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
   #intro.hide { display: none; }
-  #intro .logo { font-size: clamp(2.6rem, 9vw, 4.6rem); transform: skewX(-10deg) rotate(-3deg); color: #fff; text-shadow: 4px 4px 0 var(--pink), 8px 8px 0 var(--purple); animation: logoIn .6s cubic-bezier(.2,1.5,.4,1); }
-  @keyframes logoIn { from { transform: skewX(-10deg) rotate(-3deg) scale(2.4); opacity: 0; } }
-  #intro .tag { color: var(--gold); letter-spacing: .1em; }
-  #intro { padding: 16px; }
-  #intro .rivalCard { max-width: 100%; box-sizing: border-box; text-align: left; display: flex; gap: 10px; align-items: center; background: rgba(0,0,0,.55); border: 2px solid #3fa9ff; padding: 6px 14px 6px 6px; transform: skewX(-6deg); }
-  #intro .rivalCard img { width: 64px; height: 64px; object-fit: contain; }
-  #intro .rivalCard b { display: block; color: #3fa9ff; }
-  #intro .rivalCard span { font-size: .85rem; color: var(--muted); }
-  #intro .versusBtn { font-size: 1rem; padding: 10px 24px; background: transparent; border: 2px solid #3fa9ff; color: #fff; animation: none; box-shadow: none; }
-  #intro .versusBtn:hover { background: rgba(63,169,255,.2); }
   /* 判決ボタンは、ふたりで対戦のときだけ（ひとりは3ラウンドで自動） */
   body.versus #verdictBtn { display: inline-block !important; }
-  #intro .how { font-size: .8rem; color: var(--muted); max-width: 30em; }
-  #intro button { font-size: 1.4rem; padding: 16px 40px; background: linear-gradient(90deg, var(--pink), var(--purple)); animation: pulse .8s infinite alternate; }
   /* お題えらび（舞台の上に重ねる） */
   #topics { position: absolute; inset: 0; z-index: 9; display: none; overflow-y: auto; padding: 18px; background: rgba(8,3,14,.94); margin: 0; }
   #topics .pick { font-family: "Dela Gothic One", sans-serif; font-size: 1.3rem; color: var(--gold); margin-bottom: 8px; }
@@ -277,9 +265,6 @@
   #cam video { width: 100%; max-width: 320px; border: 2px solid var(--gold); }
   details { margin-top: 14px; color: var(--muted); font-size: .85rem; }
   /* UX P0/P1 (2026-11-19) */
-  #intro .about { margin: 0; font-size: .9rem; color: #fff; line-height: 1.5; text-wrap: balance; }
-  #intro .about small { display: block; margin-top: 2px; font-size: .72rem; color: var(--muted); }
-  @media (min-width: 600px) { #intro .about small { display: none; } }
   #topics .side { white-space: nowrap; padding-left: 10px; padding-right: 10px; }
   #topics .side > span { white-space: nowrap; }
   #topics .pickRow .pick { white-space: nowrap; font-size: 1.1rem; }
@@ -317,12 +302,7 @@
   #badgeShelf .next { width: 100%; font-size: .78rem; color: var(--gold); margin-top: 2px; }
   #result .nb { background: linear-gradient(90deg, rgba(255,210,63,.25), rgba(255,79,163,.25)); padding: 6px; margin: 6px 0; font-size: .9rem; animation: slamIn .5s; }
   /* タイトル画面を舞台の高さに収める */
-  #intro { gap: 8px; overflow-y: auto; }
-  #intro .logo { font-size: clamp(2rem, 7.5vh, 4.6rem); }
-  #intro .rivalCard img { width: 48px; height: 48px; }
-  #intro button { padding: 12px 34px; font-size: 1.2rem; }
   #badgeShelf .b { width: 24px; height: 24px; font-size: .9rem; }
-  @media (max-height: 820px) { #intro .how, #intro .tag { display: none; } }
   /* ── 論破タイム（法廷バトル風） ── */
   body.solo #ronpa, body.solo #objection { display: none; }
   .fly.mine { cursor: default; opacity: .55; font-size: 1.2rem; }
@@ -415,7 +395,6 @@
   /* スマホで点数バーが縦に折れる・ロゴが2行に割れるのを直す（10/22） */
   #soloScore { white-space: nowrap; }
   h1 { white-space: nowrap; }
-  #intro .logo { white-space: nowrap; font-size: clamp(2.2rem, 11vw, 4.6rem); }
   @media (max-width: 560px) {
     #soloScore { gap: 6px; padding: 2px 10px; font-size: .78rem; }
     #soloScore small { display: none; }
@@ -439,6 +418,7 @@ body.versus #changeOther{display:inline-block}
 .courtNames input{width: min(41vw,185px);padding:8px;background:#211832;border:1px solid #8973a3;color:white;border-radius:6px;font:14px system-ui}
 .courtNames input::placeholder{color:#e1d7f2}
 </style>
+<link rel="stylesheet" href="arcade.css">
 </head>
 <body>
 <main>
@@ -469,13 +449,42 @@ body.versus #changeOther{display:inline-block}
     <div id="banner" class="display"></div>
     <div id="paused" class="display">⏸ 一時停止中</div>
     <div id="intro">
-      <div class="logo display">おうち裁判</div>
-      <p class="about">AIの弁護人コン太と、<br>声で言い合う裁判ごっこ。<br><small>娯楽作品です。判決に法的な効力はありません。</small></p>
-      <div class="rivalCard"><img src="img/lawyerD.png" alt=""><div><b class="display">ライバル コン太</b><span id="rivalLine">はじめての対決！</span></div></div>
-      <div id="badgeShelf"></div>
-      <div class="courtNames"><input id="courtName" maxlength="12" placeholder="呼び名・原告（任意）" aria-label="自分の呼び名"><input id="courtOther" maxlength="12" aria-label="被告の呼び名" placeholder="被告（ふたり用のみ）"></div>
-      <button id="solo" class="big display"><span>🎤 ひとりで挑戦（3ラウンド）</span></button>
-      <button id="open" class="versusBtn display"><span>🆚 ふたりで対戦（けんかの裁判）</span></button>
+      <nav class="arcNav" aria-label="ゲーム設定">
+        <button id="collection"><svg viewBox="0 0 24 24" fill="#ffce36"><path d="M6 2h12v2h5v3q0 6-7 7l-3 2v3h4v3H7v-3h4v-3l-3-2Q1 13 1 7V4h5zm0 4H3q0 4 4 5zm12 0-1 5q4-1 4-5z"/></svg><span id="badgeShelf"></span></button>
+        <button id="nameEdit"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7" r="5"/><path d="M2 22v-2a10 7 0 0 1 20 0v2z"/></svg><span id="playerLabel">なまえ</span></button>
+        <button id="theme" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 4v12a4 3 0 1 0 2 3V9l10-2v7a4 3 0 1 0 2 3V1z"/></svg><span id="themeText">BGM</span></button>
+      </nav>
+      <div class="poster">
+        <div class="redhalf"></div><div class="dots"></div><div class="rays"></div><div class="split"></div>
+        <div class="actors">
+          <button class="actor pon" aria-label="ポン子からのヒント"><img src="img/lawyerP.png" alt="ポン子"></button>
+          <button class="actor kon" aria-label="コン太の挑発"><img src="img/lawyerD.png" alt="コン太"></button>
+          <button class="actor chief" aria-label="裁判長の木槌"><img src="img/judge.png" alt="裁判長"></button>
+          <div class="burst"></div>
+          <div class="wordmark display" role="heading" aria-level="1"><b data-word="おうち">おうち</b><b data-word="裁判">裁判</b></div>
+          <div id="quote" class="display" aria-live="polite"></div>
+          <div class="ribbon display">そのひと言で、逆転だ！</div>
+        </div>
+      </div>
+      <div class="arcMenu">
+        <div id="challengeBox"></div>
+        <div class="playBtns">
+          <button id="solo" class="modeBtn"><span><strong class="display">ひとりで挑戦</strong><small>声でコン太と３ラウンド</small></span></button>
+          <button id="open" class="modeBtn"><span><strong class="display">ふたりで対戦</strong><small>ふたりの言い分をAIが聞くよ</small></span></button>
+        </div>
+        <button id="quick" class="display"><svg viewBox="0 0 18 24"><path fill="#ffdc38" d="M9 0h9l-8 10h7L2 24l5-11H0z"/></svg>10秒！ 論破チャレンジ <small>マイク不要</small></button>
+      </div>
+      <dialog id="arcPanel" aria-labelledby="arcHeading">
+        <button id="arcClose" aria-label="閉じる">×</button>
+        <h2 id="arcHeading" class="display"></h2>
+        <form method="dialog" class="courtNames" id="nameForm">
+          <label>あなたの呼び名（ふたりなら原告）<input id="courtName" maxlength="12" placeholder="空欄でも遊べるよ"></label>
+          <label>ふたり目の呼び名（被告）<input id="courtOther" maxlength="12" placeholder="ふたりで遊ぶときだけ"></label>
+          <button class="arcAction display">決定</button>
+        </form>
+        <section id="prizes"><p id="rivalLine">はじめての対決！</p><div id="prizeList"></div></section>
+        <section id="quickPlay"></section>
+      </dialog>
     </div>
     <div id="topics"></div>
     <div id="flash"></div>
@@ -503,5 +512,6 @@ body.versus #changeOther{display:inline-block}
   <footer>娯楽作品です。判決に法的な効力はありません。<br>BGM：魔王魂</footer>
 </main>
 <button id="resetCourt" class="mini">終了してタイトルへ</button><div id="rdkinfo" style="position:fixed;bottom:3px;left:6px;background:#181329ed;color:#fff;z-index:5000;pointer-events:none;padding:3px 9px;border-radius:10px;font:12px system-ui">RDK 接続待ち</div><script type="module" src="app.js"></script>
+<script type="module" src="arcade.js"></script>
 </body>
 </html>

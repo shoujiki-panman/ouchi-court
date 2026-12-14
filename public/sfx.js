@@ -146,8 +146,8 @@ export const sfx = {
     });
   },
   // 法廷のBGM（魔王魂の曲）：盛り上がりで 落ち着き→議論→白熱 を切りかえる。人が話す番は小さく（マイクが拾うと返事が止まる）
-  bgm(ctx, report=()=>{}) {
-    let current, audio, backup, timer, playing=true, stopped=false, loud=false, muted=false;
+  bgm(ctx, report=()=>{}, startMuted=false) {
+    let current, audio, backup, timer, playing=true, stopped=false, loud=false, muted=startMuted;
     function clear(){
       clearTimeout(timer);
       if(audio){audio.onplaying=audio.onerror=null; audio.pause();audio=null}

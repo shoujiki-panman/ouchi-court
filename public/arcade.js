@@ -1,0 +1,132 @@
+import {sfx} from "./sfx.js";
+
+const el=id=>document.getElementById(id);
+const modal=el("arcPanel");
+let audio, music, quoteTimer, timer, serial=0;
+function sound(){
+  if(window.courtMuted)return;
+  try{
+    audio??=new AudioContext();
+    audio.resume().catch(()=>{});
+    if(!music)music=sfx.bgm(audio,msg=>{
+      el("themeText").textContent=msg==="BGM 終了"?"BGM":msg.includes("読込")?"BGM …":"BGM ON";
+      el("theme").setAttribute("aria-pressed",String(msg!=="BGM 終了"));
+    });
+    return audio;
+  }catch{}
+}
+function silence(){
+  music?.stop();
+  music=null;
+}
+function hit(kind="tick"){
+  const ctx=sound();
+  if(ctx)sfx[kind](ctx);
+}
+el("theme").onclick=()=>{
+  if(music){
+    window.courtMuted=true;
+    silence();
+    el("themeText").textContent="BGM OFF";
+  }else{
+    window.courtMuted=false;
+    sound();
+  }
+};
+el("solo").addEventListener("click",()=>hit("gavel"));
+el("topics").addEventListener("click",e=>{
+  if(e.target.closest(".side"))silence();
+  else hit();
+},true);
+el("open").addEventListener("click",silence,true);
+window.addEventListener("pagehide",silence);
+new MutationObserver(()=>{
+  if(document.body.classList.contains("inCourt"))silence();
+}).observe(document.body,{attributes:true,attributeFilter:["class"]});
+
+function panel(section,title){
+  for(const id of ["nameForm","prizes","quickPlay"])el(id).hidden=section!==id;
+  el("arcHeading").textContent=title;
+  modal.showModal();
+}
+el("collection").onclick=()=>{hit();panel("prizes","獲得バッジ")};
+el("nameEdit").onclick=()=>{hit();panel("nameForm","なんて呼ぶ？");el("courtName").focus()};
+modal.onclose=()=>{
+  serial++;
+  clearInterval(timer);
+  el("playerLabel").textContent=el("courtName").value.trim()||"なまえ";
+};
+modal.onclick=e=>{if(e.target===modal){
+  const b=modal.getBoundingClientRect();
+  if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)modal.close();
+}};
+el("arcClose").onclick=()=>modal.close();
+for(const [who,lines] of Object.entries({
+  pon:["「だって」の続きが勝負よ！","たとえば？ それが言えたら強いよ！","最後のラウンドは得点２倍！"],
+  kon:["ぼくに勝てるかな？","「みんな」って、誰のこと？","その理由、さっきも聞いたよ？"],
+  chief:["静粛に！","言い分は、両方聞くぞ！","さあ、どっちの言い分が強い？"]
+})){
+  let i=0;
+  document.querySelector("#intro ."+who).onclick=()=>{
+    hit(who==="chief"?"gavel":"tick");
+    const q=el("quote");
+    clearTimeout(quoteTimer);
+    q.textContent="";
+    void q.offsetWidth;
+    q.textContent=lines[i++%lines.length];
+    quoteTimer=setTimeout(()=>q.textContent="",2250);
+  };
+}
+
+const duels=[
+  ["クラスの３人が賛成した。だから、全員が賛成だ！","残りの人にも聞いたの？","ぼくの友達は４人だよ！","賛成って言いやすいよね。","３人の意見だけで、全員の気持ちは決められないよ。"],
+  ["雨の日にテストで満点だった。雨のおかげだ！","勉強したおかげかもよ？","じゃあ毎日雨にしよう！","ぼくは晴れのほうが好き！","同じ日に起きたことが、原因とは限らないんだ。"],
+  ["昨日ぼくが洗ったから、今日からずっと君がお皿洗いね。","１回で、どうしてずっとなの？","お皿って丸いよね。","昨日はカレーだったよね。","昨日の１回と、これからの全部。回数の差に気づけたね。"],
+  ["犬が苦手なら、絶対に猫が好きなはずだ！","両方とも苦手な人もいるよ。","猫のほうが小さいよ。","犬は散歩が好きだよ。","選択肢は２つだけじゃない。ほかの可能性を示すと強いよ。"],
+  ["昨日なくなったプリン、甘い物が好きな君が食べたんだ！","好きってだけで、証拠はあるの？","チョコも好きだよ！","きっとおいしかったよ。","好きなことと、実際に食べたことは別だよ。"],
+  ["朝寝坊を１回した。君はいつも遅刻してるんだね！","１回だけで「いつも」になる？","朝は眠いもん。","目覚まし時計を買うよ。","「１回」が「いつも」に変わったところが弱点だよ。"]
+];
+let deck=[], streak=0;
+function play(){
+  clearInterval(timer);
+  const id=++serial;
+  if(!deck.length)deck=duels.map((_,i)=>i);
+  const [claim,right,b,c,why]=duels[deck.splice(Math.floor(Math.random()*deck.length),1)[0]];
+  const choices=[b,c];
+  choices.splice(Math.floor(Math.random()*3),0,right);
+  const board=el("quickPlay");
+  board.innerHTML=`<div class="accuse"><img src="img/lawyerD.png" alt="コン太"><b>${claim}</b></div>
+    <div class="timeRail"><i></i></div>
+    <p id="verbal" aria-live="polite">いちばん強い反論を選べ！</p>
+    ${choices.map(x=>`<button class="answer">${x}</button>`).join("")}
+    <div id="verbalResult" hidden><p>${why}</p><button class="arcAction display" id="nextDuel">次の勝負！</button> <button class="arcAction display" id="goSolo">本番へ</button></div>`;
+  const buttons=[...board.querySelectorAll(".answer")];
+  let over=false;
+  const bar=board.querySelector("i"),end=performance.now()+10000;
+  function finish(choice){
+    if(id!==serial||over)return;
+    clearInterval(timer);
+    over=true;
+    const win=choice===right;
+    streak=win?streak+1:0;
+    hit(win?"objection":"gavel");
+    el("verbal").textContent=win?(streak>1?streak+"連続論破！":"論破成功！"):choice?"惜しい！":"時間切れ！";
+    el("verbal").className=win?"win display":"display";
+    buttons.forEach(btn=>{
+      btn.disabled=true;
+      if(btn.textContent===right)btn.classList.add("correct");
+      else btn.hidden=true;
+    });
+    el("verbalResult").hidden=false;
+    el("nextDuel").focus();
+  }
+  buttons.forEach(btn=>btn.onclick=()=>finish(performance.now()<end?btn.textContent:null));
+  el("nextDuel").onclick=()=>{hit();play()};
+  el("goSolo").onclick=()=>{modal.close();el("solo").click()};
+  timer=setInterval(()=>{
+    const left=Math.max(0,end-performance.now());
+    bar.style.transform="scaleX("+left/10000+")";
+    if(!left)finish(null);
+  },50);
+}
+el("quick").onclick=()=>{hit();panel("quickPlay","10秒！ 論破チャレンジ");play()};

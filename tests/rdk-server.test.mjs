@@ -13,6 +13,8 @@ test("loopback game, audio ranges and host checks",async t=>{
     }).on('error',reject);
   });
   assert.equal(await get('/'),206);
+  assert.equal(await get('/arcade.css'),206);
+  assert.equal(await get('/arcade.js'),206);
   assert.equal(await get('/','not-local'),403);
   assert.equal(await get('/../server.cjs'),404);
   for(const song of ['calm','debate','hot']){
