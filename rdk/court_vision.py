@@ -52,6 +52,26 @@ class Mouth:
         self.history = deque()
         self.moving_until = self.open_until = self.quiet_since = None
         self.track = None
+        self.reference = None
+        self.streak = 0
+
+    def expression(self, pts):
+        # Compare both outer mouth regions with their own initial vertical
+        # offset from the centre. No absolute emotion or identity labels.
+        if self.reference is None:
+            groups = [[i for i,(x,y) in enumerate(pts) if lo<x<hi and .63<y<.86]
+                      for lo,hi in ((.25,.43),(.46,.54),(.57,.75))]
+            if min(map(len,groups)) < 2:
+                return
+            self.reference = (groups,pts)
+        groups,base = self.reference
+        def shift(ids,axis):
+            return statistics.median(pts[i][axis]-base[i][axis] for i in ids)
+        center = shift(groups[1],1)
+        lifted = all(.018 < center-shift(ids,1) < .11 and
+                     .009 < sign*(shift(ids,0)-shift(groups[1],0)) < .10
+                     for sign,ids in [(-1,groups[0]),(1,groups[2])])
+        self.streak = self.streak+1 if lifted else 0
 
     def feed(self, item, now):
         if item is None:
@@ -61,6 +81,7 @@ class Mouth:
         if self.track != track or (self.history and now-self.history[-1][0] > .25):
             self.__init__()
         self.track = track
+        self.expression(pts)
         while self.history and now-self.history[0][0] > .21:
             self.history.popleft()
         old = self.history[0][1] if self.history else None
@@ -139,6 +160,7 @@ class Vision:
         self.lock = Lock()
         self.last = {"body": None, "face": None}
         self.seat = {}
+        self.faces = 0
         self.count = {"body": 0, "face": 0}
 
     def update(self, kind, msg, now=None):
@@ -175,6 +197,8 @@ class Vision:
         if sum(map(len,seats))==1:
             self.seat[kind]=int(bool(seats[1])) ^ int(self.flip)
         with self.lock:
+            if kind=="face":
+                self.faces=sum(map(len,seats))
             self.last[kind] = now
             self.count[kind] += 1
             trackers = self.hands if kind == "body" else self.mouths
@@ -184,6 +208,13 @@ class Vision:
     def snapshot(self, now=None):
         now = time.monotonic() if now is None else now
         with self.lock:
-            return {"frame":self.count["face"],"mouths": [m.read(now) for m in self.mouths],
+            seen=[bool(m.history and now-m.history[-1][0]<=.32) for m in self.mouths]
+            tracks=[str(m.track) if ok and m.track and m.track>0 else None for m,ok in zip(self.mouths,seen)]
+            if tracks[0]==tracks[1]:
+                tracks=[None,None]
+            count=self.faces if self.last["face"] is not None and now-self.last["face"]<=.32 else 0
+            return {"faces":count, "tracks":tracks,
+                    "lift":[ok and m.streak>=3 for m,ok in zip(self.mouths,seen)],
+                    "frame":self.count["face"],"mouths": [m.read(now) for m in self.mouths],
                     "arms":[h.up for h in self.hands], "hands": [h.read(now) for h in self.hands],
                     "fresh": {k: t is not None and now-t < .65 for k,t in self.last.items()}}

@@ -369,9 +369,19 @@ function startEyes(gen) {
       cues.queued=null;
       data?.hands?.forEach((seq,i)=>{if(seq>0)cues.lastHand[i]=Math.max(cues.lastHand[i],seq)});
     }
-    const {events, look} = cues.sample(data, performance.now(), speaker.busy);
+    const now=performance.now();
+    const {events, look, lift} = cues.sample(data, now, speaker.busy);
+    const seat=cues.participant(now);
+    const info=$("rdkinfo");
+    if(info.style)info.style.pointerEvents=cues.conflict?"auto":"none";
+    info.onclick=cues.conflict?()=>cues.reset():null;
+    const robot=data?.output==="usb"?"USB送信":data?.output==="fault"?"USBエラー":"画面のみ";
+    const face=!data?.fresh.face?"顔待ち":cues.conflict?"着席後ここを押して再判定":seat>=0?
+      (mode==="solo"?callSeat(0):callSeat(seat))+" 発言中":lift>=0?(lift?"右":"左")+"の口角↑":
+      (data.faces??0)+"人検出";
 
-    rdkInfo(!data?"通信待ち":!data.fresh.body?"映像待ち":(!allowHand?"映像受信":data.hands.some(Boolean)?"挙手を検出":"挙手受付中（1秒）")+" ／ "+(data.fresh.face&&data.mouths.some(v=>v!=="unknown")?"口元を検出":"口元待ち"));
+
+    rdkInfo(!data?"通信待ち":robot+" ／ "+face+(allowHand && data.fresh.body?" ／ 挙手受付中（1秒）":data.fresh.body?" ／ 映像受信":""));
     const direction = DIRECTIONS[look] ?? "center";
     $("stage").dataset.gaze = direction;
     for (const event of events) {
@@ -542,7 +552,8 @@ async function openCourt(resume = false) {
           const sid = childSeat(heardTurn + t);
           if (who !== sid) onStage(sid, "", { fresh: true });
           onStage(sid, t);
-          note("証言台", t);
+          const seen=mode==="versus" ? floor?.participant(performance.now()) : -1;
+          note(seen>=0 && sid===(seen?"defendant":"plaintiff") ? (seen?"被告":"原告") : "証言台", t);
           heardTurn += t;
         },
         said: (t) => {
@@ -1712,13 +1723,16 @@ function showParties() {
   if (who === "plaintiff" || who === "defendant") $("nameplate").textContent = CAST[who].name;
 }
 // 子どもが話したときに光らせる席。ひとりで挑戦は証言台。ふたりで対戦は原告か被告：
-// 本人の名乗り（「〇〇です」）→ 直前に書記官が呼びかけた人 → 今の段（原告／被告）→ 原告
+// 本人の名乗り（「〇〇です」）→ 声と口元が一致した席 → 直前に書記官が呼びかけた人 → 今の段（原告／被告）→ 原告
 // 発言に相手の名前が入っているだけでは動かさない（10/23「アカさんの発言で被告の席が光った」）
 let lastCalled = -1; // 0=原告, 1=被告, -1=まだ呼ばれていない
 function childSeat(text = "") {
   if (mode === "solo") return "witness";
   const self = selfNamedParty(text, parties);
   if (self >= 0) return self === 1 ? "defendant" : "plaintiff";
+  const seen=floor?.participant(performance.now());
+  if (seen>=0) return seen ? "defendant" : "plaintiff";
+  if (floor?.conflict) return "witness";
   if (lastCalled >= 0) return lastCalled === 1 ? "defendant" : "plaintiff";
   const now = STEPS[stepNow]?.[0];
   if (now === "defendant") return "defendant";

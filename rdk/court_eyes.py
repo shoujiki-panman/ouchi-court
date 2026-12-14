@@ -7,7 +7,35 @@ import secrets
 import threading
 import time
 from urllib.parse import urlsplit
-from court_vision import Vision
+if __package__:
+    from .court_vision import Vision
+else:
+    from court_vision import Vision
+
+
+class SerialOutput:
+    """Linux USB serial, no additional Python packages on the board."""
+    def __init__(self, path):
+        import fcntl, os, termios, tty
+        self.fd = os.open(path, os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            tty.setraw(self.fd, termios.TCSANOW)
+            settings = termios.tcgetattr(self.fd)
+            settings[4:6] = [termios.B115200]*2
+            termios.tcsetattr(self.fd, termios.TCSANOW, settings)
+        except Exception:
+            self.close()
+            raise
+
+    def write(self, data):
+        import os
+        if os.write(self.fd,data)!=len(data):
+            raise OSError("short write")
+
+    def close(self):
+        import os
+        os.close(self.fd)
 
 
 class Gaze:
@@ -100,10 +128,15 @@ def main():
     from rclpy.qos import QoSProfile, ReliabilityPolicy
     port = None
     if args.usb:
-        import serial
-        port = serial.Serial(args.usb, 115200, timeout=.05, write_timeout=.05, exclusive=True)
+        import termios
+        try:
+            port = SerialOutput(args.usb)
+        except (OSError,termios.error) as error:
+            print("CourtGaze 接続失敗", error, flush=True)
     vision = Vision(flip=args.flip)
     gaze = Gaze(port, args.invert)
+    if args.usb and not port:
+        gaze.status = "fault"
     rclpy.init(args=[])
     node = rclpy.create_node("court_eyes")
     key = secrets.token_urlsafe(24)

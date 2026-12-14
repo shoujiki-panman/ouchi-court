@@ -176,4 +176,24 @@ test("solo round ignores gestures and respects explicit name corrections",async(
   assert.match(JSON.stringify(sent.at(-1)),/しゅうた/);
   liveOn.said("シュウさんですね？");
   assert.equal(vm.runInNewContext("parties[0]",scope),"しゅうた");
+});test("voice attribution needs a consistent track, and ambiguous faces release it",()=>{
+  const f=new Floor(),r={...signal("still","moving"),tracks:["1","2"],faces:2};
+  f.heard(100);
+  f.sample(r,100,false);
+  f.sample(r,210,false);
+  assert.equal(f.participant(210),1);
+  assert.equal(f.participant(1000),-1);
+  assert.equal(f.sample({...r,tracks:["2","1"]},310,false).look,-1);
+  assert.equal(f.participant(310),-1);
+  f.reset();
+  f.heard(500);
+  f.sample(left,500,false); f.sample(left,600,false);
+  assert.equal(f.participant(600),-1);
+});
+test("silent expression draws gaze without a speaker or interruption",()=>{
+  const f=new Floor(),r={...signal(),lift:[true,false]};
+  assert.deepEqual(f.sample(r,500,false),{events:[],look:0,lift:0});
+  assert.equal(f.participant(500),-1);
+  assert.equal(f.sample(r,600,true).look,-1);
+  assert.equal(f.sample(null,900,false).look,-1);
 });

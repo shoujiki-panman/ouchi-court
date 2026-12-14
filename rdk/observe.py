@@ -24,6 +24,26 @@ def run():
             graph=None
         threading.Thread(target=watch,daemon=True).start()
         sys.argv=['court_eyes.py','--origin','http://127.0.0.1:8899']
+        port=os.environ.get("COURT_GAZE","off")
+        if port=="pair":
+            import glob
+            def ports():
+                return set(glob.glob("/dev/ttyACM[0-9]*")+glob.glob("/dev/ttyUSB[0-9]*"))
+            before=ports()
+            print("今、CourtGaze のみを RDK の USB に接続してください（45秒以内）",flush=True)
+            port="off"
+            for _ in range(90):
+                time.sleep(.5)
+                if ports()-before:
+                    time.sleep(1)
+                    added=ports()-before
+                    if len(added)==1:
+                        port=added.pop()
+                    break
+            if port=="off":
+                print("USB ポートを特定できません。画面のみで続けます。",flush=True)
+        if port!="off":
+            sys.argv.extend(["--usb",port])
         court_eyes.main()
     finally:
 

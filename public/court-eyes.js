@@ -15,6 +15,11 @@ export class Floor {
   }
   reset() {
     this.side = -1;
+    this.owner = [null,null];
+    this.previousTrack = null;
+    this.speaker = -1;
+    this.speakerAt = -Infinity;
+    this.conflict = false;
     this.voiceAt = this.contactAt = this.replyAt = this.interruptAt = -Infinity;
     this.replying = false;
     this.drop = false;
@@ -52,12 +57,24 @@ export class Floor {
     this.objectionAt = now;
     return true;
   }
+  participant(now) {
+    return now-this.speakerAt < 750 ? this.speaker : -1;
+  }
   sample(data, now, playing) {
     const events = [];
     const mouths = data?.fresh?.face ? data.mouths : ["unknown","unknown"];
     const hands = data?.fresh?.body ? data.hands : [0,0];
     const moving = [0,1].filter(i => ["moving","open"].includes(mouths[i]));
-    const only = moving.length === 1 ? moving[0] : -1;
+    const tracks = data?.fresh?.face && data.tracks || [null,null];
+    // Seats are assigned before play. A replacement or crossed ID needs confirmation.
+    this.conflict = tracks.some((id,i)=>id && ((this.owner[i] && this.owner[i]!==id) || this.owner[1-i]===id))
+      || data?.faces>2 || (data?.faces===2 && mouths.includes("unknown"));
+    const only = moving.length === 1 && !this.conflict ? moving[0] : -1;
+    if (this.conflict || mouths[this.side]==="unknown") {
+      this.speaker = this.side = -1;
+    }
+    if (moving.length>1) this.speaker=-1;
+    if (this.speaker>=0 && (!tracks[this.speaker] || (only>=0 && only!==this.speaker))) this.speaker=-1;
     const raised = [0,1].filter(i => {
       if (!Number.isSafeInteger(hands[i]) || hands[i] <= this.lastHand[i]) return false;
       this.lastHand[i] = hands[i];
@@ -66,14 +83,20 @@ export class Floor {
     const isMC = this.replying || playing;
     // Require two fresh, consistent visual samples plus recent microphone activity.
     const freshFrame = data?.frame == null || data.frame !== this.frame;
-    if (freshFrame && only >= 0 && only === this.previousMove && now-this.seenMove < 290 &&
+    if (freshFrame && only >= 0 && only === this.previousMove && tracks[only]===this.previousTrack && now-this.seenMove < 290 &&
         now-this.voiceAt < 430 && !isMC && !this.waiting) {
       this.side = only;
       this.contactAt = now;
+      if (tracks[only]) {
+        this.owner[only] = tracks[only];
+        this.speaker = only;
+        this.speakerAt = now;
+      }
     }
-    if(freshFrame){this.previousMove=only;this.seenMove=now;this.frame=data?.frame}
+    if(freshFrame){this.previousTrack=tracks[only];this.previousMove=only;this.seenMove=now;this.frame=data?.frame}
     
-    if (raised.length && !this.waiting && !this.drop && this.objection(now)) {
+    if (this.conflict) this.queued=null;
+    if (!this.conflict && raised.length && !this.waiting && !this.drop && this.objection(now)) {
       // Both raised: invite the other seat first, leave the second in the MC's cue.
       const seat = raised.length === 2 && this.side >= 0 ? 1-this.side : raised[0];
       events.push({type:"hand",seat});
@@ -102,7 +125,11 @@ export class Floor {
       if (now-this.voiceAt > 950) events.push({type:"prompt",seat:this.interruptedSide});
     }
     if (now-this.contactAt > 4800 || mouths[this.side] === "unknown") this.side = -1;
-    return {events,look:moving.length>1?-1:this.side};
+    const smiles = [0,1].filter(i=>data?.fresh?.face && data.lift?.[i] && mouths[i]==="still");
+    const lift = !this.conflict && smiles.length===1 && !moving.length ? smiles[0] : -1;
+    // A silent reaction may draw attention, never transfer a speaking turn.
+    const look = this.side<0 && !isMC && now-this.voiceAt>800 ? lift : this.side;
+    return {events,look:moving.length>1?-1:look,lift};
   }
 }
 
