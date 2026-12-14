@@ -15,6 +15,9 @@ uint32_t heartbeat=0,lastPrompt=0;
 uint64_t sequence=0;
 uint8_t key[8];
 String line;
+uint8_t expression=0;
+uint32_t lastFace=0;
+uint64_t faceSequence=0;
 
 void paint(int side){
   auto& lcd=M5StackChan.Display();
@@ -30,17 +33,31 @@ void paint(int side){
     for(auto b:key) lcd.printf("%02X",(unsigned)b);
   }
   for(int s : {-1,1}){
-    lcd.fillCircle(x+s*58,y-13,28,TFT_WHITE);
+    if(armed && expression=='S'){
+      for(int j=0;j<5;j++){
+        lcd.drawLine(x+s*58-19,y-9+j,x+s*58,y-25+j,TFT_WHITE);
+        lcd.drawLine(x+s*58,y-25+j,x+s*58+19,y-9+j,TFT_WHITE);
+      }
+      lcd.fillCircle(x+s*78,y+18,7,0xFA98);
+      continue;
+    }
+    lcd.fillCircle(x+s*58,y-13,armed && expression=='W'?34:28,TFT_WHITE);
     lcd.fillCircle(x+s*58+side*11,y-13,15,TFT_BLACK);
     lcd.fillCircle(x+s*58+side*11+4,y-18,4,TFT_WHITE);
   }
-  lcd.drawLine(x-17,y+27,x,y+33,TFT_WHITE);
-  lcd.drawLine(x,y+33,x+17,y+27,TFT_WHITE);
+  if(armed && expression=='W'){
+    lcd.fillCircle(x,y+42,14,TFT_WHITE);
+    lcd.fillCircle(x,y+42,9,TFT_BLACK);
+  }else{
+    lcd.drawLine(x-17,y+27,x,y+33,TFT_WHITE);
+    lcd.drawLine(x,y+33,x+17,y+27,TFT_WHITE);
+  }
   lcd.fillCircle(lcd.width()-14,14,6,armed?TFT_GREEN:TFT_YELLOW);
 }
 
 void disarm(){
   armed=false;
+  expression=0;
   M5StackChan.Motion.stop();
   M5StackChan.Motion.setTorqueEnabled(false);
   target=0;
@@ -61,10 +78,21 @@ void receiveGaze(){
   if(n!=25 || got!=25 || !tagPacket(data,tag))return;
   uint8_t diff=0;
   for(int i=0;i<16;i++)diff|=data[9+i]^tag[i];
-  if(diff || !(data[8]=='L'||data[8]=='R'||data[8]=='C'))return;
+  if(diff)return;
   uint64_t seq=0;
   for(int i=0;i<8;i++)seq=(seq<<8)|data[i];
-  if(seq<=sequence)return;
+  // Only the current, recent, authenticated gaze command can carry a face.
+  if(data[8]=='S'||data[8]=='W'){
+    if(!armed || seq!=sequence || seq==faceSequence || uint32_t(millis()-heartbeat)>250)return;
+    faceSequence=seq;
+    lastFace=millis();
+    if(expression!=data[8]){
+      expression=data[8];
+      paint(target);
+    }
+    return;
+  }
+  if(!(data[8]=='L'||data[8]=='R'||data[8]=='C') || seq<=sequence)return;
   sequence=seq;
   heartbeat=millis();
   int side=data[8]=='L'?-1:data[8]=='R'?1:0;
@@ -103,6 +131,10 @@ void loop(){
     disarm();
   }
   if(armed && uint32_t(now-heartbeat)>1200)disarm();
+  if(armed && expression && uint32_t(now-lastFace)>550){
+    expression=0;
+    paint(target);
+  }
   if(!online && WiFi.status()==WL_CONNECTED && udp.begin(48765)){
     online=true;
     esp_fill_random(key,sizeof key);

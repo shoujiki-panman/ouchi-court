@@ -1,10 +1,31 @@
 // The camera is a hint, never a reason to hand the floor to the other seat.
 // No network request unless the user opened the private pairing link.
+// Both game modes share the private key and never include it in the DOM.
+let pairing = "";
 export function takePairing(location, history) {
-  const key = new URLSearchParams(location.hash.slice(1)).get("court-eyes");
-  if (key === null) return "";
-  history.replaceState(history.state, "", location.pathname + location.search);
-  return /^[A-Za-z0-9_-]{32}$/.test(key) ? key : "";
+  const value = new URLSearchParams(location.hash.slice(1)).get("court-eyes");
+  if (value !== null) history.replaceState(history.state, "", location.pathname + location.search);
+  let key=value;
+  try { if (key === null) key=sessionStorage.getItem("court-session"); } catch {}
+  pairing = /^[A-Za-z0-9_-]{32}$/.test(key||"") ? key : "";
+  if (value !== null) {
+    try {
+      if(pairing)sessionStorage.setItem("court-session",pairing);
+      else sessionStorage.removeItem("court-session");
+    } catch {}
+  }
+  return pairing;
+}
+
+export function watchCase(update,reaction) {
+  return pairing ? connectEyes(pairing,data=>{
+    const look=update(data);
+    if(data?.output==="wifi-on" && data.expressions && reaction) {
+      const face=reaction();
+      if(face==="wow" || face==="smile")return {look,face};
+    }
+    return look;
+  }) : null;
 }
 
 export class Floor {
@@ -151,7 +172,7 @@ export function connectEyes(key, update) {
       const response = await fetch("http://127.0.0.1:8765/eyes", {
         method:"POST", cache:"no-store", credentials:"omit", redirect:"error",
         headers:{"content-type":"application/json","x-court-key":key},
-        body:JSON.stringify({look}), signal:controller.signal,
+        body:JSON.stringify(typeof look==="string"?{look}:look), signal:controller.signal,
       });
       if (response.ok) {
         const value = await response.json();

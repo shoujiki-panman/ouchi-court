@@ -1,17 +1,21 @@
+import {startCase} from "./story.js";
 import {sfx} from "./sfx.js";
 
 const el=id=>document.getElementById(id);
 const modal=el("arcPanel");
-let audio, music, quoteTimer, timer, serial=0;
+let audio, music, quoteTimer, timer, stopCase, serial=0;
 function sound(){
   if(window.courtMuted)return;
   try{
     audio??=new AudioContext();
     audio.resume().catch(()=>{});
-    if(!music)music=sfx.bgm(audio,msg=>{
-      el("themeText").textContent=msg==="BGM 終了"?"BGM":msg.includes("読込")?"BGM …":"BGM ON";
-      el("theme").setAttribute("aria-pressed",String(msg!=="BGM 終了"));
-    });
+    if(!music){
+      music=sfx.bgm(audio,msg=>{
+        el("themeText").textContent=msg==="BGM 終了"?"BGM":msg.includes("読込")?"BGM …":"BGM ON";
+        el("theme").setAttribute("aria-pressed",String(msg!=="BGM 終了"));
+      });
+      music.loud(true);
+    }
     return audio;
   }catch{}
 }
@@ -45,13 +49,34 @@ new MutationObserver(()=>{
 }).observe(document.body,{attributes:true,attributeFilter:["class"]});
 
 function panel(section,title){
-  for(const id of ["nameForm","prizes","quickPlay"])el(id).hidden=section!==id;
+  for(const id of ["nameForm","prizes","quickPlay","caseFile"])el(id).hidden=section!==id;
   el("arcHeading").textContent=title;
   modal.showModal();
 }
 el("collection").onclick=()=>{hit();panel("prizes","獲得バッジ")};
 el("nameEdit").onclick=()=>{hit();panel("nameForm","なんて呼ぶ？");el("courtName").focus()};
+let actorLine;
+function scoreScene(phase,index){
+  actorLine?.pause();
+  actorLine=null;
+  if(window.courtMuted)return;
+  const tension=phase==="submit" || (phase==="choose" && index===2)?1:
+    (phase==="choose" || phase==="reveal") ? .5 : 0;
+  music?.level(tension);
+  const key=phase==="reveal"?["kon-gunu","kon-iisugi"][index]:null;
+  if(key){
+    actorLine=new Audio("voice/"+key+".mp3");
+    actorLine.play().catch(()=>{});
+  }
+}
+function endCase(){
+  if(stopCase)scoreScene("end",0);
+  stopCase?.();
+  stopCase=null;
+}
+window.addEventListener("pagehide",endCase);
 modal.onclose=()=>{
+  endCase();
   serial++;
   clearInterval(timer);
   el("playerLabel").textContent=el("courtName").value.trim()||"なまえ";
@@ -96,7 +121,7 @@ function play(){
   choices.splice(Math.floor(Math.random()*3),0,right);
   const board=el("quickPlay");
   board.className="";
-  board.innerHTML=`<div class="accuse"><div class="foxCut"><img src="img/lawyerD.png" alt="コン太"><span class="display">弁護人 コン太</span></div><b>${claim}</b><em id="retort" hidden></em></div>
+  board.innerHTML=`<div class="accuse"><div class="foxCut"><img src="img/konta.png" alt="コン太"><span class="display">弁護人 コン太</span></div><b>${claim}</b><em id="retort" hidden></em></div>
     <div class="duelDesk">
     <div class="paperPop" aria-hidden="true">${Array.from({length:24},(_,i)=>`<i style="--a:${i*15}deg;--d:${15+(i*7)%19}vmin;--c:${["#ff397a","#fff","#42fcde","#ffe435","#9063ff"][i%5]}"></i>`).join("")}</div>
     <div class="duelHud"><span class="display">連勝 × ${streak}</span><strong id="countSec">10 秒</strong></div>
@@ -106,12 +131,13 @@ function play(){
     <div id="verbalResult" hidden><p>${why}</p><button class="arcAction display" id="nextDuel">次の勝負！</button> <button class="arcAction display" id="goSolo">３ラウンド本番へ</button></div></div>`;
   const buttons=[...board.querySelectorAll(".answer")];
   let over=false, seconds=10;
-  const bar=board.querySelector("i"),end=performance.now()+10000;
+  const bar=board.querySelector(".timeRail i"),end=performance.now()+10000;
   function finish(choice){
     if(id!==serial||over)return;
     clearInterval(timer);
     over=true;
     const win=choice===right;
+    if(win)board.querySelector(".foxCut img").src="img/panic.png";
     streak=win?streak+1:0;
     board.className=win?(streak>=3?"won fever":"won"):"miss";
     el("retort").hidden=false;
@@ -146,3 +172,9 @@ function play(){
   },50);
 }
 el("quick").onclick=()=>{hit();panel("quickPlay","10秒！ 論破チャレンジ");play()};
+el("story").onclick=()=>{
+  hit("gavel");
+  panel("caseFile","第１話　消えた王冠プリン");
+  endCase();
+  stopCase=startCase(el("caseFile"),hit,()=>modal.close(),undefined,scoreScene);
+};

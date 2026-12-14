@@ -7,6 +7,8 @@ import threading
 import time
 
 class WifiGaze:
+    expressions=True
+
     def __init__(self, address, code):
         ip=ipaddress.IPv4Address(address)
         if not any(ip in ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')):
@@ -31,7 +33,7 @@ class WifiGaze:
     def sign(self,payload):
         return hmac.digest(self.key,payload,'sha256')[:16]
 
-    def send(self,side,now):
+    def send(self,side,now,face=None):
         with self.lock:
             try:
                 for _ in range(8):
@@ -53,6 +55,11 @@ class WifiGaze:
             msg=struct.pack('>Qc',self.seq,{'left':b'L','right':b'R','center':b'C'}[side])
             try:
                 self.sock.send(msg+self.sign(msg))
+                # An optional display packet is tied to this heartbeat. It cannot move
+                # the head or prolong arming. Legacy firmware ignores the second tag.
+                if face in ("smile","wow") and self.armed and now-self.ack<1.2:
+                    display=msg[:8]+(b"S" if face=="smile" else b"W")
+                    self.sock.send(display+self.sign(display))
             except OSError:
                 pass
 

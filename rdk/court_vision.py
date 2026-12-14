@@ -148,6 +148,12 @@ class Hand:
                 self.down.clear()
                 break
 
+    def progress(self, now):
+        # Use frame timestamps, not wall time. A stalled capture must not fill the meter.
+        if not self.high or self.last is None or now-self.last > .32:
+            return 0
+        return min(100, max(0, int((self.last-min(self.high.values()))/.9*100)))
+
     def read(self, now):
         return self.seq if self.fired is not None and now-self.fired<1.25 else 0
 
@@ -216,5 +222,6 @@ class Vision:
             return {"faces":count, "tracks":tracks,
                     "lift":[ok and m.streak>=3 for m,ok in zip(self.mouths,seen)],
                     "frame":self.count["face"],"mouths": [m.read(now) for m in self.mouths],
+                    "hold":[h.progress(now) for h in self.hands],
                     "arms":[h.up for h in self.hands], "hands": [h.read(now) for h in self.hands],
                     "fresh": {k: t is not None and now-t < .65 for k,t in self.last.items()}}

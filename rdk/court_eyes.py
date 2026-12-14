@@ -98,7 +98,9 @@ def handler(origin, key, vision, gaze):
                     return self.respond(400)
                 data = json.loads(self.rfile.read(n))
                 side = data["look"]
-                if set(data) != {"look"} or side not in ("center", "left", "right"):
+                face = data.get("face")
+                if (set(data) - {"look","face"} or side not in ("center", "left", "right")
+                        or ("face" in data and face not in ("smile", "wow"))):
                     return self.respond(400)
             except (KeyError, TypeError, ValueError):
                 return self.respond(400)
@@ -107,8 +109,12 @@ def handler(origin, key, vision, gaze):
                 seat={"left":0,"right":1}.get(side)
                 if seat is None or not snapshot["fresh"]["body"] or not snapshot["hands"][seat]:
                     side = "center"
-            gaze.send(side, time.monotonic())
-            self.respond(200, dict(snapshot, output=gaze.status))
+            supports_faces = getattr(gaze, "expressions", False)
+            if supports_faces:
+                gaze.send(side, time.monotonic(), face)
+            else:
+                gaze.send(side, time.monotonic())
+            self.respond(200, dict(snapshot, output=gaze.status, expressions=supports_faces))
     return Handler
 
 

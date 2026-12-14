@@ -18,7 +18,7 @@
 <meta name="twitter:description" content="AIは話す。決めるのはコード。娯楽作品です。判決に法的な効力はありません。">
 <meta name="twitter:image" content="https://ouchi-court.panman.workers.dev/img/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&amp;family=Zen+Maru+Gothic:wght@700;900&amp;display=swap" rel="stylesheet">
 <style>
   :root { --bg: #0b0710; --pink: #ff2d8a; --purple: #8b3dff; --ink: #fff; --muted: #c9b6d8; --gold: #ffd23f; --box: rgba(10, 5, 18, .9); }
   * { box-sizing: border-box; }
@@ -418,11 +418,12 @@ body.versus #changeOther{display:inline-block}
 .courtNames input{width: min(41vw,185px);padding:8px;background:#211832;border:1px solid #8973a3;color:white;border-radius:6px;font:14px system-ui}
 .courtNames input::placeholder{color:#e1d7f2}
 </style>
+<link rel="preload" href="img/panic.png" as="image">
 <link rel="stylesheet" href="arcade.css">
 </head>
 <body>
 <main>
-  <header><h1 class="display">おうち裁判</h1></header>
+  <header><h1 class="display">おうち裁判</h1><button id="resetCourt" class="mini">終了してタイトルへ</button></header>
 
   <div id="steps"></div>
   <div id="topicCard"></div>
@@ -434,7 +435,7 @@ body.versus #changeOther{display:inline-block}
     <div id="score" class="display">論破 <span id="pts">0</span>pt <span id="combo"></span></div>
     <div id="title"><div><div style="color:var(--muted)">本日の称号</div><div class="badge display" id="badge">論破王</div></div></div>
     <div id="speed"></div>
-    <div id="hero"><img id="heroImg" src="img/judge.jpg" alt=""></div>
+    <div id="hero"><img id="heroImg" src="img/tanuki.png" alt=""></div>
     <div id="nameplate" class="display">裁判長タヌキ</div>
     <div id="box">けんかしたら、開廷。「ひとりで挑戦」か「ふたりで対戦」を押して、マイクを許可してね。</div>
     <div id="shout" class="display">論破！</div>
@@ -457,21 +458,61 @@ body.versus #changeOther{display:inline-block}
       <div class="poster">
         <div class="redhalf"></div><div class="dots"></div><div class="rays"></div><div class="split"></div>
         <div class="actors">
-          <button class="actor pon" aria-label="ポン子からのヒント"><img src="img/lawyerP.png" alt="ポン子"></button>
-          <button class="actor kon" aria-label="コン太の挑発"><img src="img/lawyerD.png" alt="コン太"></button>
-          <button class="actor chief" aria-label="裁判長の木槌"><img src="img/judge.png" alt="裁判長"></button>
+          <button class="actor pon" aria-label="ポン子からのヒント"><img src="img/ponko.png" alt="ポン子"></button>
+          <button class="actor kon" aria-label="コン太の挑発"><img src="img/konta.png" alt="コン太"></button>
+          <button class="actor chief" aria-label="裁判長の木槌"><img src="img/tanuki.png" alt="裁判長"></button>
           <svg class="burst" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
             <defs><linearGradient id="starGold" x2="0" y2="1"><stop stop-color="#fffec2"/><stop offset=".6" stop-color="#ffe443"/><stop offset="1" stop-color="#ff821a"/></linearGradient></defs>
             <polygon fill="url(#starGold)" points="0,9 26,30 19,0 38,28 46,13 51,27 67,4 66,26 90,2 79,33 100,18 81,49 97,54 76,60 92,92 68,73 69,100 45,75 20,95 28,74 0,86 21,60 3,50 21,44"/>
           </svg>
-          <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 475" width="600" height="475" role="img" aria-label="おうち裁判" class="wordmark" stroke-linejoin="round">
-<defs><path id="homeLetters" d="M162.5 47.8 153.4 63.8C163.6 68.8 185.2 81.2 193.2 87.9L203.1 71.1C194.3 64.8 175.2 53.9 162.5 47.8ZM94 122.4 94.5 142.9C94.5 148.5 92.2 149.8 89.2 149.8C84.9 149.8 77.2 145.4 77.2 140.2C77.2 134.5 83.9 127.7 94 122.4ZM61.3 57.1 61.7 76.9C67.3 77.5 73.7 77.7 84.8 77.7L93.5 77.4V91.2L93.7 102.9C73.4 111.7 56.9 126.7 56.9 141.1C56.9 158.6 79.5 172.4 95.5 172.4C106.4 172.4 113.6 167 113.6 146.5L113 115C123 112 133.8 110.4 144 110.4C158.3 110.4 168.2 117 168.2 128.2C168.2 140.2 157.7 146.8 144.3 149.3C138.5 150.3 131.4 150.5 124 150.5L131.6 171.8C138.2 171.3 145.6 170.8 153.2 169.1C179.5 162.5 189.7 147.8 189.7 128.4C189.7 105.6 169.7 92.4 144.3 92.4C135.2 92.4 123.9 93.9 112.6 96.7V90.6L112.8 75.7C123.5 74.4 134.9 72.8 144.3 70.6L143.8 50.1C135.2 52.6 124.4 54.8 113.5 56.1L114 44.4C114.3 40.1 114.9 33 115.4 30H92.7C93.2 33 93.8 41.1 93.8 44.5L93.7 57.9L84.1 58.2C78.2 58.2 70.9 58.1 61.3 57.1ZM330.5 110C330.5 135.8 304.1 149.3 263.2 153.9L275.1 174.4C321 168.1 353.6 146.2 353.6 110.9C353.6 85 335.3 70.1 309.2 70.1C289.9 70.1 271.5 74.9 259.4 77.7C254 78.9 246.9 80 241.3 80.5L247.5 104.1C252.3 102.3 258.8 99.6 263.5 98.3C271.9 95.9 288.3 90.2 306.4 90.2C321.9 90.2 330.5 99.2 330.5 110ZM265.7 30.8 262.4 50.6C281.4 53.9 317.2 57.2 336.5 58.6L339.8 38.3C322.3 38.1 284.8 35 265.7 30.8ZM408.7 51.8V72.3C417.1 73.1 426.8 73.6 437.2 73.7C432.9 91.9 426.3 113.8 418.4 129.2L437.9 136.1C439.5 133.3 440.7 131.2 442.5 128.9C452.4 116.3 469.2 109.5 488.2 109.5C504.4 109.5 512.8 117.8 512.8 127.7C512.8 152 476.3 156.4 440.2 150.5L445.9 171.8C499.2 177.5 535 164.2 535 127C535 105.9 517.4 91.7 490.7 91.7C476 91.7 463.1 94.7 449.7 102.1C452.2 94 454.9 83.5 457.2 73.4C479.3 72.3 505.5 69.1 522.7 66.3L522.3 46.7C502.4 51 480.1 53.4 461.3 54.4L462.3 49.3C463.4 43.9 464.4 38.3 466.1 32.5L442.8 31.5C443.1 36.9 443 41.1 442 48.2L441 54.9C430.9 54.8 418.6 53.4 408.7 51.8Z"/><path id="courtLetters" d="M222.1 205.8C235 216.2 250.3 231.6 256.5 242L278.9 224.4C271.7 213.7 256 199.6 242.9 189.9ZM246.4 286.2C240.2 302 232.5 316.9 223.3 330.5C220.3 314.9 217.8 297.1 216.1 277.7H281.6V251.2H214.1C213.1 230.8 212.9 209.5 213.4 187.7H183.6C183.6 209.3 184.1 230.6 185.1 251.2H132.8V233.3H172.7V208.3H132.8V187.7H104.5V208.3H64.3V233.3H104.5V251.2H54.7V277.7H186.8C189.6 308.2 193.8 336.2 200 359.3C185.4 374.7 168.5 387.3 150.1 397C157.6 403.2 166.3 413.4 170.7 420.8C185.4 411.9 199 401.5 211.4 389.6C221.1 408.9 234 420.3 250.8 420.3C272.9 420.3 281.8 409.9 286 369.2C278.9 366 268.9 359.6 262.7 353.4C261.5 380.6 258.8 391.3 253.6 391.3C245.6 391.3 238.7 382.1 232.7 366.3C249.3 345.7 263 322.1 273.4 295.3ZM64.1 393.3 75.2 417.1C94.1 410.9 118.2 403 140.2 395.3L136.3 371.7L107.7 380.6V343.2C115.2 336.2 121.9 328.6 127.6 320.6H179.2V295.8H132.8V278.7H104.5V295.8H57.9V320.6H94.3C81.9 333.5 65.6 344.7 49.5 352.4C54.9 357.3 64.1 368.2 68.1 373.4C72.3 371 76.7 368.2 81.2 365V388.6ZM159.8 322.4C156.1 327.3 150.9 333.8 145.7 339.5L131.8 328.3L113.7 344.2C129.3 357.1 149.4 375.7 158.8 387.3L177.9 369.2C174.2 365 169 359.8 163 354.4C169 348.9 175.7 342.4 181.9 335.5ZM508.6 192.4V384.1C508.6 388.8 506.6 390.3 501.9 390.3C496.7 390.3 480.6 390.3 464.2 389.8C468.7 398.2 473.4 411.9 474.7 420.3C497.5 420.6 513.8 419.6 524.3 414.9C534.4 409.9 538.1 401.7 538.1 384.1V192.4ZM319.4 208C326.4 223.9 333.3 245.2 335.5 259.1L361.3 250.4C358.3 236.8 351.4 216.2 344 200.3ZM450.1 217.5V357.8H478.9V217.5ZM416.1 198.6C412.4 215 404.7 237.3 398 251.7L421.6 258.4C428.8 245 437.5 224.4 445.1 205.6ZM365.5 187.4V264.3H321.1V291.9H365.5V318.1H315.4V346.2H365.5V420.3H394.6V346.2H442.9V318.1H394.6V291.9H438.9V264.3H394.6V187.4Z"/></defs>
-<g fill="#100d25" stroke="#100d25" stroke-width="40" transform="translate(6 19)"><use xlink:href="#homeLetters"/><use xlink:href="#courtLetters"/></g>
-<g fill="#ff2d76" stroke="#ff2d76" stroke-width="34" transform="translate(3 12)"><use xlink:href="#homeLetters"/><use xlink:href="#courtLetters"/></g>
-<g fill="#100d25" stroke="#100d25" stroke-width="32"><use xlink:href="#homeLetters"/><use xlink:href="#courtLetters"/></g>
-<use xlink:href="#homeLetters" fill="white" stroke="white" stroke-width="4"/>
-<use xlink:href="#courtLetters" fill="#ffdf35"/>
+          <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 780 492" width="780" height="492" role="img" aria-label="おうち裁判" class="wordmark" stroke-linejoin="round">
+<defs>
+ <linearGradient id="verdictGold" x1="0" y1="0" x2="0" y2="1">
+  <stop stop-color="#fffdbc"/><stop offset=".22" stop-color="#fff568"/><stop offset=".58" stop-color="#ffdc2d"/><stop offset="1" stop-color="#ff9c0c"/>
+ </linearGradient>
+ <g id="kana" stroke-linecap="round" fill="none">
+  <path d="M149 116Q192 119 230 108M196 85L196 187C196 226 128 201 149 177C172 151 263 130 266 173C268 193 251 202 231 203M262 94l25 17"/>
+  <path d="M354 81l69 8M331 138C454 96 474 176 362 207"/>
+  <path d="M473 112Q534 113 594 101M519 75Q514 121 497 164C606 109 624 215 515 203"/>
+ </g>
+ <path id="kanji" fill-rule="nonzero" d="M75 245h154v28H75z M131 226h38v66h-38z M53 284H370v31H53z
+ M65 329h164v28H65z M134 314h36v22h-36z
+ M147 339l28 13q-44 53-110 73l-18-28q55-16 100-58z
+ M105 389l35-16v45l54-15 3 30-92 26z M150 377l21-20 55 47-23 22z M180 381l27-27 22 16-31 28z
+ M239 226h40q0 166 50 185l14-40 34 22q-11 63-41 63-89-4-97-230z
+ M320 322l36 11q-31 82-127 129l-26-28q88-39 117-112z M295 240l28-20 42 39-30 21z
+ M408 246l35-12 29 62-35 10z M490 229h42v222h-42z M576 233l37 12-34 60-34-9z
+ M413 310h193v32H413z M399 364h215v34H399z M623 249h36v137h-36z M682 227h42v188q0 37-36 37h-56l-10-38h60z"/>
+</defs>
+<g stroke="#160f2e" stroke-width="14">
+ <path fill="#ff4e69" d="M67 137V67h44v43l47-24 104 57v58H93v-51z"/>
+ <path fill="#fff4b1" d="M45 135L164 51l113 75-17 21-96-62-101 72z"/>
+ <path fill="#ffb731" d="M67 148L164 81l82 54v78H67z"/>
+ <path fill="#fff" d="M88 158h33v33H88z" stroke-width="7"/>
+ <g transform="translate(666 107) rotate(37)">
+  <rect x="-16" y="0" width="32" height="156" rx="13" fill="#a34828"/>
+  <rect x="-58" y="-31" width="116" height="65" rx="9" fill="#cf6231"/>
+  <rect x="-76" y="-42" width="28" height="88" rx="9" fill="#ffcf40"/>
+  <rect x="48" y="-42" width="28" height="88" rx="9" fill="#ffcf40"/>
+  <path d="M-34-12H32" stroke="#ffcd7a" stroke-width="9"/>
+ </g>
+</g>
+<g transform="translate(3,-1)">
+ <g transform="translate(5,12)" stroke="#160f2e" fill="#160f2e">
+  <use xlink:href="#kana" stroke-width="78"/><use xlink:href="#kanji" stroke-width="37"/>
+ </g>
+ <g transform="translate(4,9)" stroke="#ff2966" fill="#ff2966">
+  <use xlink:href="#kana" stroke-width="64"/><use xlink:href="#kanji" stroke-width="24"/>
+ </g>
+ <use xlink:href="#kana" stroke="#160f2e" stroke-width="62"/>
+ <use xlink:href="#kanji" fill="#160f2e" stroke="#160f2e" stroke-width="29"/>
+ <use xlink:href="#kana" stroke="#fff" stroke-width="31"/>
+ <use xlink:href="#kanji" fill="url(#verdictGold)"/>
+</g>
+<path d="M360 62L370 31 381 59 366 64ZM396 54l19-38 10 11-19 31zM429 60l29-19 2 14-29 13z" fill="#ffed59" stroke="#160f2e" stroke-width="6"/>
+<path fill="#fff" d="M82 270l5 15 16 5-16 5-5 16-5-16-16-5 16-5z M700 368l5 18 18 5-18 6-5 18-6-18-18-6 18-5Z"/>
 </svg>
+
           <div id="quote" class="display" aria-live="polite"></div>
           <div class="ribbon display">そのひと言で、逆転だ！</div>
         </div>
@@ -479,6 +520,7 @@ body.versus #changeOther{display:inline-block}
       <div class="arcMenu">
         <div id="challengeBox"></div>
         <div class="playBtns">
+          <button id="story" class="modeBtn"><span><strong class="display">ストーリー</strong><small>第１話　消えた王冠プリン</small></span></button>
           <button id="solo" class="modeBtn"><span><strong class="display">ひとりで挑戦</strong><small>声でコン太と３ラウンド</small></span></button>
           <button id="open" class="modeBtn"><span><strong class="display">ふたりで対戦</strong><small>ふたりの言い分をAIが聞くよ</small></span></button>
         </div>
@@ -493,7 +535,8 @@ body.versus #changeOther{display:inline-block}
           <button class="arcAction display">決定</button>
         </form>
         <section id="prizes"><p id="rivalLine">はじめての対決！</p><div id="prizeList"></div></section>
-        <section id="quickPlay"></section>
+        <section id="quickPlay" hidden></section>
+        <section id="caseFile" hidden></section>
       </dialog>
     </div>
     <div id="topics"></div>
@@ -506,6 +549,7 @@ body.versus #changeOther{display:inline-block}
     <button id="turnBtn" class="display gold" style="display:none"><span>🙋 話しおわった！</span></button>
     <button id="resume" class="display gold"><span>再開する</span></button>
   </div>
+  <div class="courtBar">
   <div class="controls small">
     <button id="evidenceBtn" class="mini" disabled>📷 証拠品</button>
     <button id="pauseBtn" class="mini" disabled title="一時停止" aria-label="一時停止"><span>⏸</span></button>
@@ -516,12 +560,14 @@ body.versus #changeOther{display:inline-block}
   <div id="cam"><video id="video" autoplay playsinline muted></video><br><button id="submitEv"><span>この証拠品を突きつける</span></button> <button id="cancelEv" class="sub"><span>やめる</span></button></div>
   <div id="courtTools"><button class="mini" id="changeName">名前を直す</button> <button id="changeOther" class="mini">被告名を直す</button> <button class="mini" id="music">BGM 準備中</button></div>
   <div id="status"></div>
+  </div>
   <div id="evidence"></div>
   <!-- 会話の記録はコードが使うので残す（画面には出さない 10/21） -->
   <pre id="log" style="display:none"></pre>
-  <footer>娯楽作品です。判決に法的な効力はありません。<br>BGM：魔王魂</footer>
+  <div id="rdkinfo" style="position:fixed;bottom:3px;left:6px;background:#181329ed;color:#fff;z-index:5000;pointer-events:none;padding:3px 9px;border-radius:10px;font:12px system-ui">RDK 接続待ち</div>
+  <footer>娯楽作品です。判決に法的な効力はありません。　<br>BGM：魔王魂</footer>
 </main>
-<button id="resetCourt" class="mini">終了してタイトルへ</button><div id="rdkinfo" style="position:fixed;bottom:3px;left:6px;background:#181329ed;color:#fff;z-index:5000;pointer-events:none;padding:3px 9px;border-radius:10px;font:12px system-ui">RDK 接続待ち</div><script type="module" src="app.js"></script>
+<script type="module" src="app.js"></script>
 <script type="module" src="arcade.js"></script>
 </body>
 </html>

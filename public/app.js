@@ -79,10 +79,10 @@ const INVESTIGATE = {
 };
 
 const CAST = {
-  judge: { img: "img/judge.jpg", name: "裁判長タヌキ" },
+  judge: { img: "img/tanuki.png", name: "裁判長タヌキ" },
   bailiff: { img: "img/bailiff.jpg", name: "書記官タヌ吉" },
-  lawyerP: { img: "img/lawyerP.jpg", name: "弁護人ポン子" },
-  lawyerD: { img: "img/lawyerD.jpg", name: "弁護人コン太" },
+  lawyerP: { img: "img/ponko.png", name: "弁護人ポン子" },
+  lawyerD: { img: "img/konta.png", name: "弁護人コン太" },
   witness: { img: "img/witness.jpg", name: "証言台" },
   // ふたりで対戦のけんかした2人。絵は証言台の子どもを使い回し、輪の色で区別する（名前が分かったら名札に足す）
   plaintiff: { img: "img/witness.jpg", name: "原告" },
@@ -155,17 +155,18 @@ let scene = 0; // 話し手が変わるたびに増やし、前の人の1文字�
 // デモで文字から送った発言は、Live が書き起こしとして返してくることがあり二重に数えた（10/21）→ しばらく「聞こえた」を無視する
 let ignoreHeardUntil = 0;
 const evt = (kind, text = "") => window.__events?.push({ t: performance.now(), kind, text: String(text).slice(0, 80) });
-function onStage(id, text, { fresh = false } = {}) {
+function onStage(id, text, { fresh = false, shocked = false } = {}) {
   if (["witness", "plaintiff", "defendant"].includes(id)) boxHold = false;
   if (fresh) evt("stage", `${id}: ${text}`);
   const c = CAST[id];
   if (who !== id || fresh) {
-    const changed = who !== id;
+    const changed = who !== id || shocked || $("heroImg").getAttribute?.("src") === "img/panic.png";
     who = id;
     if (changed) {
       $("hero").classList.add("swap");
       setTimeout(() => {
-        $("heroImg").src = c.img.replace(".jpg", ".png");
+        if (who !== id) return;
+        $("heroImg").src = shocked ? "img/panic.png" : c.img.replace(".jpg", ".png");
         $("hero").classList.remove("swap");
         const entry = { lawyerP: "enter-right", lawyerD: "enter-left", judge: "enter-zoom", detective: "enter-spin" }[id] ?? "enter-zoom";
         $("hero").classList.remove("enter-left", "enter-right", "enter-zoom", "enter-spin");
@@ -203,7 +204,7 @@ const NPC_LINES = {
 function npcSay(id, key, text) {
   evt("npc", `${id}: ${text ?? NPC_LINES[id][key]}`);
   const line = text ?? NPC_LINES[id][key];
-  onStage(id, line, { fresh: true });
+  onStage(id, line, { fresh: true, shocked: id === "lawyerD" && ["gunu","iisugi"].includes(key) });
   note(CAST[id].name, line);
   closeNote();
   if (paused) return new Promise((r) => setTimeout(r, 1200));
@@ -332,13 +333,9 @@ function stamp(text) {
   setTimeout(() => $("stamp").classList.remove("on"), 4500);
 }
 
-let eyeKey = takePairing(location,history);
-try {
- if(eyeKey)sessionStorage.setItem("court-session",eyeKey);
- else eyeKey=sessionStorage.getItem("court-session")||"";
-} catch {}
+const eyeKey = takePairing(location,history);
 const rdkInfo = msg => { $("rdkinfo").textContent = "RDK · "+msg };
-if(eyeKey)rdkInfo("開廷後に判定開始");else $("rdkinfo").hidden=true;
+if(eyeKey)rdkInfo("ストーリー・開廷後に判定開始");else $("rdkinfo").hidden=true;
 let floor = null, disconnectEyes = null;
 function closeEyes() {
   disconnectEyes?.();
@@ -1382,7 +1379,7 @@ function startSoloClock() {
 }
 // コーチ・ポン子のひとこと（画面の右下に出す）
 function coach(text) {
-  $("coach").innerHTML = `<img src="img/lawyerP.png" alt=""><div><b>コーチ ポン子</b><span class="ct"></span></div>`;
+  $("coach").innerHTML = `<img src="img/ponko.png" alt=""><div><b>コーチ ポン子</b><span class="ct"></span></div>`;
   $("coach").querySelector(".ct").textContent = String(text ?? "");
   $("coach").classList.remove("on");
   void $("coach").offsetWidth;
@@ -1460,14 +1457,14 @@ async function resultCard(result, v) {
     <div class="rs display">あなた ${soloScore.player} - ${soloScore.rival} コン太</div>
     ${vsFriend}
     ${newBadges.length ? `<div class="nb display">NEW バッジ！ ${newBadges.map((b) => `${esc(b.icon)} ${esc(b.name)}`).join("　")}</div>` : ""}
-    <div class="rc"><img src="img/lawyerD.png" alt=""><span>${rivalLine}</span></div>
+    <div class="rc"><img src="img/konta.png" alt=""><span>${rivalLine}</span></div>
     <div class="rbtns"><button id="shareX" class="display"><span>📣 友だちに挑戦状を送る</span></button><button id="again" class="display gold"><span>もう一回！</span></button></div>
     <div id="shareNote" class="rq"></div>
     <details class="more"><summary>くわしく見る（内訳・作戦メモ・名言）</summary>
       <div class="rq">お題：${esc(topic?.motion)}（あなたは${esc(side)}）</div>
       <div class="rq">内訳：理由 ${breakdown.reason}｜具体例 ${breakdown.example}｜反論に答えた ${breakdown.counter}｜使い回し ${breakdown.repeat}｜理由なし ${breakdown.noreason ?? 0}回｜反論スルー ${breakdown.through ?? 0}回｜ラウンド勝ち ${roundWins.player}/${rounds}${suddenDeath ? "｜サドンデス" : ""}${extraRound ? "｜延長戦" : ""}</div>
       <div class="rb"><b>きょうの名言</b>「${esc(best.text || "（また次回！）")}」</div>
-      <div class="rc"><img src="img/lawyerP.png" alt=""><span><b>ポン子の作戦メモ（次はこうすると強いよ）</b>${hints.length ? hints.slice(-2).map((h) => `・${esc(h)}`).join("<br>") : "考えを自分の言葉で言えたのがすごい！"}</span></div>
+      <div class="rc"><img src="img/ponko.png" alt=""><span><b>ポン子の作戦メモ（次はこうすると強いよ）</b>${hints.length ? hints.slice(-2).map((h) => `・${esc(h)}`).join("<br>") : "考えを自分の言葉で言えたのがすごい！"}</span></div>
       <div class="rp">通算 ${rv.wins ?? 0}勝 ${rv.losses ?? 0}敗</div>
       <button id="saveLog" class="mini">💾 記録を保存</button>
     </details>
@@ -1571,7 +1568,7 @@ async function shareImage(title, url) {
       const i = new Image();
       i.onload = () => r(i);
       i.onerror = () => r(null);
-      i.src = "img/lawyerD.png";
+      i.src = "img/konta.png";
     });
     if (kon) {
       g.save();

@@ -1,0 +1,99 @@
+import hashlib
+import hmac
+import http.client
+import json
+import socket
+import threading
+import time
+import unittest
+from http.server import ThreadingHTTPServer
+from unittest.mock import patch
+from rdk.court_eyes import handler
+from rdk.wifi_gaze import WifiGaze
+
+
+class StoryLink(unittest.TestCase):
+    def test_robot_display_packets_require_a_recent_signed_armed_ack(self):
+        code = "1020304050607080"
+        def sign(data):
+            return hmac.new(bytes.fromhex(code), data, hashlib.sha256).digest()[:16]
+
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as robot:
+            robot.bind(("127.0.0.1", 0))
+            robot.settimeout(.15)
+            with patch.object(socket.socket, "connect", lambda *_: None):
+                sender = WifiGaze("192.168.1.22", code)
+            self.addCleanup(sender.close)
+            sender.sock.connect(robot.getsockname())
+            now = time.monotonic()
+            sender.send("center", now, "wow")
+            msg, host = robot.recvfrom(100)
+            self.assertEqual(msg[8:9], b"C")
+            with self.assertRaises(socket.timeout):
+                robot.recvfrom(100)
+            for i, (face, mark) in enumerate([("wow", b"W"), ("smile", b"S")], 1):
+                ack = msg[:8] + bytes([1])
+                robot.sendto(ack + sign(ack), host)
+                sender.send("right", now+i*.21, face)
+                msg, _ = robot.recvfrom(100)
+                display, _ = robot.recvfrom(100)
+                self.assertEqual(msg[8:9], b"R")
+                self.assertEqual(display[:9], msg[:8] + mark)
+                self.assertEqual(display[9:], sign(display[:9]))
+            sender.send("center", now+2, "wow")
+            self.assertEqual(robot.recvfrom(100)[0][8:9], b"C")
+            with self.assertRaises(socket.timeout):
+                robot.recvfrom(100)
+
+    def test_only_valid_requests_pass_and_missing_camera_keeps_gaze_centered(self):
+        calls = []
+        class FakeRobot:
+            status = "wifi-on"
+            expressions = True
+            def send(self, side, now, face):
+                calls.append((side, face))
+
+        class Camera:
+            hands = [0, 0]
+            def snapshot(self):
+                return dict(fresh=dict(face=False,body=True),hands=self.hands,mouths=["unknown"]*2)
+        camera = Camera()
+        origin = "http://127.0.0.1:8899"
+        with ThreadingHTTPServer(("127.0.0.1", 0), handler(origin,"abc",camera,FakeRobot())) as server:
+            thread = threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            def post(body, key="abc"):
+                conn = http.client.HTTPConnection(*server.server_address,timeout=2)
+                try:
+                    conn.request("POST","/eyes",json.dumps(body),{"Origin":origin,"x-court-key":key})
+                    res = conn.getresponse()
+                    return res.status,res.read()
+                finally:
+                    conn.close()
+            try:
+                self.assertEqual(post({"look":"left"},"wrong")[0],403)
+                self.assertEqual(post({"look":"right","face":"jump"})[0],400)
+                self.assertEqual(post({"look":"left","face":"wow","arm":True})[0],400)
+                self.assertEqual(calls,[])
+                self.assertTrue(json.loads(post({"look":"left","face":"wow"})[1])["expressions"])
+                camera.hands[1]=3
+                self.assertEqual(post({"look":"right","face":"smile"})[0],200)
+                self.assertEqual(post({"look":"center"})[0],200)
+                self.assertEqual(calls,[("center","wow"),("right","smile"),("center",None)])
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def test_meter_uses_only_qualified_frames_and_expires(self):
+        from rdk.court_vision import Hand
+        h=Hand()
+        for i in range(12):
+            h.feed({5:1},i/10)
+        self.assertEqual(h.progress(1.2),0)
+        for i in range(12,19):
+            h.feed({5:-1},i/10)
+        for i in range(19,25):
+            h.feed({5:1},i/10)
+        self.assertIn(h.progress(2.4),[55,56])
+        self.assertEqual(h.progress(2.6),h.progress(2.4))
+        self.assertEqual(h.progress(2.8),0)
