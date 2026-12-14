@@ -30,13 +30,31 @@ test("quick match deck, correct answers, time limit, close and solo handoff",()=
     const correct=env.questions.find(q=>q[0]===claim)[1];
     buttons.find(b=>b.textContent===correct).onclick();
     assert.equal(get("verbal").textContent,i?(i+1)+"連続論破！":"論破成功！");
+    assert.equal(get("quickPlay").className,i>=2?"won fever":"won");
+    assert.equal(get("retort").textContent,env.questions.find(q=>q[0]===claim)[5]);
     assert.equal(callback,null);
     get("nextDuel").onclick();
   }
   assert.equal(seen.size,6);
+  clock=7200;callback();
+  assert.equal(get("quickPlay").className,"rush");
+  assert.equal(get("countSec").textContent,"3 秒");
   clock=10001;callback();
+  assert.equal(get("quickPlay").className,"miss");
   assert.equal(get("verbal").textContent,"時間切れ！");
+  get("nextDuel").onclick();
+  const claim=get("quickPlay").claim;
+  buttons.find(b=>b.textContent===env.questions.find(q=>q[0]===claim)[1]).onclick();
+  assert.equal(get("verbal").textContent,"論破成功！");
+
   get("goSolo").onclick();
   assert.equal(next,1);
   assert.equal(callback,null);
+});
+test("title uses fixed glyphs and both courts escape the old width cap",()=>{
+  assert.match(source("index.html"),/<svg[^>]+aria-label="おうち裁判"[^>]*class="wordmark"/);
+  const css=source("arcade.css");
+  assert.doesNotMatch(css,/text-stroke/);
+  assert.match(css,/body\.inCourt main\{max-width:none/);
+  assert.match(css,/#arcPanel:has\(#quickPlay:not\(\[hidden\]\)\)\{\s*width:100vw/);
 });

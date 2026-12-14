@@ -79,29 +79,33 @@ for(const [who,lines] of Object.entries({
 }
 
 const duels=[
-  ["クラスの３人が賛成した。だから、全員が賛成だ！","残りの人にも聞いたの？","ぼくの友達は４人だよ！","賛成って言いやすいよね。","３人の意見だけで、全員の気持ちは決められないよ。"],
-  ["雨の日にテストで満点だった。雨のおかげだ！","勉強したおかげかもよ？","じゃあ毎日雨にしよう！","ぼくは晴れのほうが好き！","同じ日に起きたことが、原因とは限らないんだ。"],
-  ["昨日ぼくが洗ったから、今日からずっと君がお皿洗いね。","１回で、どうしてずっとなの？","お皿って丸いよね。","昨日はカレーだったよね。","昨日の１回と、これからの全部。回数の差に気づけたね。"],
-  ["犬が苦手なら、絶対に猫が好きなはずだ！","両方とも苦手な人もいるよ。","猫のほうが小さいよ。","犬は散歩が好きだよ。","選択肢は２つだけじゃない。ほかの可能性を示すと強いよ。"],
-  ["昨日なくなったプリン、甘い物が好きな君が食べたんだ！","好きってだけで、証拠はあるの？","チョコも好きだよ！","きっとおいしかったよ。","好きなことと、実際に食べたことは別だよ。"],
-  ["朝寝坊を１回した。君はいつも遅刻してるんだね！","１回だけで「いつも」になる？","朝は眠いもん。","目覚まし時計を買うよ。","「１回」が「いつも」に変わったところが弱点だよ。"]
+  ["クラスの３人が賛成した。だから、全員が賛成だ！","残りの人にも聞いたの？","ぼくの友達は４人だよ！","賛成って言いやすいよね。","３人の意見だけで、全員の気持ちは決められないよ。","うっ…ほかの子には聞いてない。"],
+  ["雨の日にテストで満点だった。雨のおかげだ！","勉強したおかげかもよ？","じゃあ毎日雨にしよう！","ぼくは晴れのほうが好き！","同じ日に起きたことが、原因とは限らないんだ。","昨日の猛勉強、見てたのか！？"],
+  ["昨日ぼくが洗ったから、今日からずっと君がお皿洗いね。","１回で、どうしてずっとなの？","お皿って丸いよね。","昨日はカレーだったよね。","昨日の１回と、これからの全部。回数の差に気づけたね。","一生分、押しつける作戦が…！"],
+  ["犬が苦手なら、絶対に猫が好きなはずだ！","両方とも苦手な人もいるよ。","猫のほうが小さいよ。","犬は散歩が好きだよ。","選択肢は２つだけじゃない。ほかの可能性を示すと強いよ。","まさかの、どっちも苦手！？"],
+  ["昨日なくなったプリン、甘い物が好きな君が食べたんだ！","好きってだけで、証拠はあるの？","チョコも好きだよ！","きっとおいしかったよ。","好きなことと、実際に食べたことは別だよ。","スプーンの指紋、調べてないぞ…"],
+  ["朝寝坊を１回した。君はいつも遅刻してるんだね！","１回だけで「いつも」になる？","朝は眠いもん。","目覚まし時計を買うよ。","「１回」が「いつも」に変わったところが弱点だよ。","くっ、「いつも」は盛りすぎた！"]
 ];
 let deck=[], streak=0;
 function play(){
   clearInterval(timer);
   const id=++serial;
   if(!deck.length)deck=duels.map((_,i)=>i);
-  const [claim,right,b,c,why]=duels[deck.splice(Math.floor(Math.random()*deck.length),1)[0]];
+  const [claim,right,b,c,why,retort]=duels[deck.splice(Math.floor(Math.random()*deck.length),1)[0]];
   const choices=[b,c];
   choices.splice(Math.floor(Math.random()*3),0,right);
   const board=el("quickPlay");
-  board.innerHTML=`<div class="accuse"><img src="img/lawyerD.png" alt="コン太"><b>${claim}</b></div>
+  board.className="";
+  board.innerHTML=`<div class="accuse"><div class="foxCut"><img src="img/lawyerD.png" alt="コン太"><span class="display">弁護人 コン太</span></div><b>${claim}</b><em id="retort" hidden></em></div>
+    <div class="duelDesk">
+    <div class="paperPop" aria-hidden="true">${Array.from({length:24},(_,i)=>`<i style="--a:${i*15}deg;--d:${15+(i*7)%19}vmin;--c:${["#ff397a","#fff","#42fcde","#ffe435","#9063ff"][i%5]}"></i>`).join("")}</div>
+    <div class="duelHud"><span class="display">連勝 × ${streak}</span><strong id="countSec">10 秒</strong></div>
     <div class="timeRail"><i></i></div>
     <p id="verbal" aria-live="polite">いちばん強い反論を選べ！</p>
     ${choices.map(x=>`<button class="answer">${x}</button>`).join("")}
-    <div id="verbalResult" hidden><p>${why}</p><button class="arcAction display" id="nextDuel">次の勝負！</button> <button class="arcAction display" id="goSolo">本番へ</button></div>`;
+    <div id="verbalResult" hidden><p>${why}</p><button class="arcAction display" id="nextDuel">次の勝負！</button> <button class="arcAction display" id="goSolo">３ラウンド本番へ</button></div></div>`;
   const buttons=[...board.querySelectorAll(".answer")];
-  let over=false;
+  let over=false, seconds=10;
   const bar=board.querySelector("i"),end=performance.now()+10000;
   function finish(choice){
     if(id!==serial||over)return;
@@ -109,6 +113,12 @@ function play(){
     over=true;
     const win=choice===right;
     streak=win?streak+1:0;
+    board.className=win?(streak>=3?"won fever":"won"):"miss";
+    el("retort").hidden=false;
+    el("retort").textContent=win?retort:choice?"ふふん、そこじゃないよ！":"時間だよ。ぼくの勝ち！";
+    el("countSec").textContent=win?((10000-Math.max(0,end-performance.now()))/1000).toFixed(2)+" 秒で反論":"正解はこちら";
+    board.querySelector(".duelHud span").textContent="連勝 × "+streak;
+    if(win && streak>1)hit("coin");
     hit(win?"objection":"gavel");
     el("verbal").textContent=win?(streak>1?streak+"連続論破！":"論破成功！"):choice?"惜しい！":"時間切れ！";
     el("verbal").className=win?"win display":"display";
@@ -125,6 +135,12 @@ function play(){
   el("goSolo").onclick=()=>{modal.close();el("solo").click()};
   timer=setInterval(()=>{
     const left=Math.max(0,end-performance.now());
+    const now=Math.ceil(left/1000);
+    if(now!==seconds){
+      seconds=now;
+      el("countSec").textContent=now+" 秒";
+      if(now<=3 && now){board.className="rush";hit("tick")}
+    }
     bar.style.transform="scaleX("+left/10000+")";
     if(!left)finish(null);
   },50);

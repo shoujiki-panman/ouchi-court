@@ -7,7 +7,7 @@ body:not(.inCourt) #stage>:not(#intro,#topics){visibility:hidden}
 #intro button{padding:0;transform:none;box-shadow:none;animation:none;background:none;color:inherit;font-size:inherit;touch-action:manipulation}
 #intro button>span{transform:none}
 #intro :focus-visible,#topics :focus-visible{outline:4px solid #65ffdd;outline-offset:3px}
-#intro .display,#topics .pick{font-family:var(--heavy,"Dela Gothic One"),sans-serif;font-weight:900}
+#intro .display,#topics .pick{font-family:var(--heavy,"Dela Gothic One"),sans-serif;font-weight:400;letter-spacing:.04em}
 .arcNav{position:absolute;inset:0 0 auto;display:flex;gap:10px;padding:clamp(12px,2vw,28px);z-index:4;pointer-events:none}
 #intro .arcNav button{pointer-events:auto;display:flex;gap:7px;align-items:center;justify-content:center;border:2px solid #ffffff73;background:var(--dark);border-radius:30px;padding:9px 17px;font-size:clamp(12px,1.1vw,17px);font-weight:800;box-shadow:0 3px #100d2566}
 #intro .arcNav button:hover,#intro #theme[aria-pressed=true]{color:var(--lemon);border-color:currentColor}
@@ -31,12 +31,8 @@ body:not(.inCourt) #stage>:not(#intro,#topics){visibility:hidden}
 .chief img{width:min(27cqw,55cqh);animation:floatJudge 4s ease-in-out infinite}
 @keyframes floatJudge{50%{translate:0 -2%;rotate:3deg}}
 @keyframes arrival{from{opacity:0;translate:var(--entry,0) -10%}}
-.burst{position:absolute;inset:24% 21% 2%;background:linear-gradient(160deg,#fffbd0,#fff258 55%,#ff8d25);clip-path:polygon(0 9%,26% 30%,19% 0,38% 28%,46% 13%,51% 27%,67% 4%,66% 26%,90% 2%,79% 33%,100% 18%,81% 49%,97% 54%,76% 60%,92% 92%,68% 73%,69% 100%,45% 75%,20% 95%,28% 74%,0 86%,21% 60%,3% 50%,21% 44%);pointer-events:none;animation:bang .45s .24s backwards}
-.wordmark{position:absolute;top:58%;left:50%;translate:-50% -50%;transform:rotate(-6deg) skew(-7deg);pointer-events:none;animation:bang .48s .32s backwards;filter:drop-shadow(0 .055em #ff2968) drop-shadow(0 .06em var(--dark));font-size:min(12cqw,25cqh);line-height:.98}
-.wordmark b{display:block;position:relative;font-weight:900;white-space:nowrap;letter-spacing:-.04em;paint-order:stroke fill;-webkit-text-stroke:.024em currentColor}
-.wordmark b:first-child{font-size:.66em;margin-bottom:.045em;color:white}
-.wordmark b:last-child{color:var(--lemon)}
-.wordmark b:before{position:absolute;content:attr(data-word);inset:0;color:var(--dark);-webkit-text-stroke:.16em var(--dark);z-index:-1;text-shadow:.04em .05em var(--dark)}
+.burst{position:absolute;top:36%;left:27%;width:46%;height:56%;pointer-events:none;animation:bang .45s .24s backwards}
+.wordmark{position:absolute;top:59%;left:50%;width:min(32cqw,57cqh);height:auto;translate:-50% -50%;transform:rotate(-5deg) skew(-6deg);pointer-events:none;animation:bang .48s .32s backwards}
 @keyframes bang{0%{opacity:0;scale:1.6}60%{opacity:1;scale:.94}80%{scale:1.03}}
 .ribbon{position:absolute;bottom:7%;left:50%;translate:-50%;transform:rotate(-4deg) skew(-8deg);white-space:nowrap;background:var(--dark);font-size:min(2.1cqw,4cqh);padding:.33em 1.25em;box-shadow:4px 4px #fff;pointer-events:none;animation:arrival .3s .68s backwards}
 #quote:not(:empty){position:absolute;z-index:4;top:18%;left:50%;translate:-50%;width:max-content;max-width:94%;border:4px solid var(--dark);background:white;color:var(--dark);box-shadow:4px 6px var(--dark);padding:.55em 1.2em;transform:rotate(-3deg);font-size:clamp(16px,2vw,29px);animation:bang .22s}
@@ -63,10 +59,10 @@ body:not(.inCourt) #stage>:not(#intro,#topics){visibility:hidden}
  #intro .chief{top:7%}
  .actor img{width:82cqw}
  .kon img{width:78cqw}
- .chief img{width:43cqw}
- .wordmark{font-size:min(19cqw,22cqh);top:65%}
+ .chief img{width:min(43cqw,50cqh)}
+ .wordmark{width:min(52cqw,51cqh);top:64%}
  .ribbon{font-size:3.1cqw;bottom:6%}
- .burst{inset:33% 10% 0}
+ .burst{top:40%;left:16%;width:68%;height:49%}
 }
 @media(max-width:680px){
  .arcNav{gap:5px;padding:10px}
@@ -83,9 +79,9 @@ body:not(.inCourt) #stage>:not(#intro,#topics){visibility:hidden}
  .actor img{width:min(98cqw,103cqh)}
  .kon img{width:min(97cqw,107cqh)}
  .chief img{width:min(59cqw,51cqh)}
- .wordmark{font-size:min(24cqw,23cqh);top:66%}
+ .wordmark{width:min(65cqw,49cqh);top:64%}
  .ribbon{font-size:min(4.3cqw,4cqh)}
- .burst{inset:34% 0 0}
+ .burst{top:41%;left:10%;width:80%;height:47%}
 }
 #arcPanel{width:min(520px,94vw);max-height:90dvh;overflow:auto;margin:auto;border:3px solid #fff;border-radius:18px;background:linear-gradient(155deg,#2c2260,#100d25 74%);box-shadow:7px 8px #ec3275;padding:24px;color:#fff;text-align:left;font-weight:700}
 #arcPanel[open]{animation:arrival .2s}
@@ -122,7 +118,7 @@ body:not(.inCourt) #stage>:not(#intro,#topics){visibility:hidden}
 #topics .topic b{font-size:clamp(16px,2vw,22px)}
 #topics .topic small{font-size:14px;line-height:1.55;margin-top:7px}
 #topics .sides{gap:18px;background:linear-gradient(transparent,#100d25 30%);padding:28px 8px 12px}
-#topics .side{border-radius:6px;box-shadow:0 5px #8c1444;font:bold clamp(16px,2vw,24px) "Dela Gothic One",sans-serif}
+#topics .side{border-radius:6px;box-shadow:0 5px #8c1444;font:400 clamp(16px,2vw,24px) "Dela Gothic One",sans-serif}
 #topics .side.sub{background:#1857d4;box-shadow:0 5px #142482}
 #topics button:hover{filter:brightness(1.23)}
 @media(max-width:680px){
@@ -140,7 +136,7 @@ body:not(.inCourt) #stage>:not(#intro,#topics){visibility:hidden}
 #intro .arcNav #badgeShelf{display:inline-block;white-space:nowrap}
 #intro .actor:focus-visible{outline-offset:-8px}
 @media(max-width:360px){#intro .arcNav button{padding:6px 7px;font-size:11px}#intro #playerLabel{max-width:4em}}
-@media(min-aspect-ratio:2/1){#intro .actor{top:8%}.wordmark{top:54%;font-size:22cqh}.ribbon{bottom:5%}}
+@media(min-aspect-ratio:2/1){#intro .actor{top:8%}.ribbon{bottom:5%}}
 body.solo #soloScore{border:2px solid #ede6ff;border-radius:8px;background:#100d25;padding:5px 14px 9px;box-shadow:0 4px #0006}
 #soloScore:after{content:"";position:absolute;bottom:0;left:0;right:0;height:5px;border-radius:0 0 6px 6px;background:linear-gradient(90deg,#ff4289 var(--lead,50%),#49bfff var(--lead,50%))}
 #soloScore[data-lead=player] .me,#soloScore[data-lead=fox] .rival{text-shadow:0 0 12px currentColor}
@@ -150,3 +146,93 @@ body.solo #soloScore{border:2px solid #ede6ff;border-radius:8px;background:#100d
  #soloScore .me,#soloScore .rival{font-size:clamp(13px,4vw,18px)}
  #soloScore:before{content:attr(data-round);position:absolute;top:100%;left:50%;translate:-50%;color:#ffe285;font:800 11px system-ui;background:#100d25;padding:2px 10px;border-radius:0 0 6px 6px}
 }
+
+/* Dela Gothic One has one weight. Synthetic bold closes the counters. */
+.display,#intro,#topics{font-synthesis:none}
+#intro .display,#topics .pick,#topics .side{font-weight:400}
+#intro .accuse b,#intro .answer{font-family:system-ui,"Hiragino Sans",sans-serif;font-weight:700;line-height:1.5;text-wrap:balance}
+#intro #quick{background:#32194c;border:2px solid #fa4d96;padding:.48em 1em;border-radius:30px;box-shadow:0 3px #870941}
+
+/* A full stage for the ten-second round */
+#arcPanel:has(#quickPlay:not([hidden])){
+ width:100vw;max-width:none;height:100dvh;max-height:none;border:none;border-radius:0;
+ padding:clamp(14px,3vh,40px) 5vw;background:radial-gradient(ellipse at 20% 60%,#4152ff88,transparent 52%),linear-gradient(110deg,#171347 40%,#0e0922 40.1%);box-shadow:none
+}
+#arcPanel:has(#quickPlay:not([hidden])) h2{font-size:clamp(17px,3.1vw,42px);margin-bottom:1vh;transform:skew(-7deg);text-shadow:3px 4px #b01656}
+#intro #arcClose{z-index:4}
+#quickPlay{display:grid;grid-template-columns:43% 53%;gap:4%;align-items:center;min-height:82dvh;max-width:1600px;margin:auto}
+#quickPlay .accuse{position:relative;display:flex;flex-direction:column-reverse;gap:0}
+.foxCut{position:relative;overflow:hidden;width:100%;height:52dvh;min-height:200px;background:repeating-conic-gradient(from 10deg at 50% 55%,#ffffff25 0 3deg,transparent 3deg 14deg),radial-gradient(#5ceaff,#2350e4 64%,#241362);clip-path:polygon(6% 0,100% 4%,94% 100%,0 94%)}
+#quickPlay .foxCut img{position:absolute;top:4%;left:50%;translate:-50%;height:136%;width:auto;margin:0;filter:drop-shadow(4px 3px white)}
+.foxCut span{position:absolute;bottom:8%;left:10%;padding:.35em .9em;font-size:clamp(15px,2vw,29px);background:#100b26;transform:rotate(-4deg);box-shadow:4px 5px #ff337e}
+#quickPlay .accuse b{position:relative;z-index:1;width:100%;padding:.85em;font-size:clamp(18px,2vw,34px);transform:rotate(-2deg);box-shadow:5px 7px #100d25}
+.accuse b:after{content:"";position:absolute;left:38%;top:99%;border:14px solid transparent;border-top-color:white}
+#retort{position:absolute;bottom:24%;right:0;background:#ffdf36;color:#140828;transform:rotate(5deg);font:bold clamp(16px,1.7vw,30px) system-ui;padding:.6em;box-shadow:5px 5px #180d2b;animation:bang .35s backwards}
+.duelDesk{font-size:clamp(16px,min(1.65vw,3vh),28px)}
+.duelHud{display:flex;align-items:center;justify-content:space-between;color:#ffdb36;font-variant-numeric:tabular-nums}
+#quickPlay .timeRail{height:10px;margin:12px 0 18px;transform:skew(-15deg)}
+#intro .duelDesk .answer{border-radius:8px;padding:.8em 1em;margin-top:.7em;box-shadow:0 5px #05020d;transition:translate .14s}
+#intro .answer:enabled:hover{translate:-6px 0}
+#intro .answer:enabled:before{display:inline-block;width:1.65em;text-align:center;background:#ff347d;color:white;margin-right:.65em;transform:skew(-9deg);font-weight:900;content:"A"}
+#intro .answer:nth-of-type(2):enabled:before{content:"B";background:#1867eb}
+#intro .answer:nth-of-type(3):enabled:before{content:"C";background:#8835e5}
+#intro #verbal.display{font-size:clamp(26px,3.6vw,60px);text-shadow:3px 4px #7e1847;transform:rotate(-3deg);margin:0 0 .45em}
+#verbalResult p{font-size:.9em;line-height:1.65}
+#intro #verbalResult button{margin:0 .25em .6em 0;font-size:.88em}
+#quickPlay.rush #countSec{color:#ff537d}
+#quickPlay.won .foxCut{background:repeating-conic-gradient(#fc2466 0 7deg,#c51568 7deg 13deg)}
+#quickPlay.won .foxCut img{animation:recoil .55s both}
+#quickPlay.fever .foxCut{background:repeating-conic-gradient(#ffb913 0 7deg,#ff5725 7deg 13deg)}
+#quickPlay.fever #verbal{color:#ffe643}
+@keyframes recoil{30%{transform:translate(-12%,14%) rotate(-14deg)}100%{transform:translate(-4%,6%) rotate(-6deg)}}
+@media(max-width:760px),(max-aspect-ratio:4/5){
+ #quickPlay{display:block;min-height:0}
+ #quickPlay .accuse{flex-direction:row;margin:14px 0}
+ #quickPlay .accuse b{width:68%;font-size:clamp(15px,4vw,22px)}
+ .accuse b:after{display:none}
+ .foxCut{height:19dvh;min-height:100px;width:32%}
+ .foxCut span{font-size:10px}
+ #retort{bottom:-5px;z-index:2;font-size:13px}
+ #intro .duelDesk .answer{padding:.6em}
+ #intro #verbalResult button{padding:10px}
+ .duelDesk{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){#quickPlay.won .foxCut img,#retort{animation:none}}
+
+/* Keep the courtroom at the same width as the title. */
+body.inCourt main{max-width:none;padding:6px 0 12px;background:linear-gradient(#100920,#1f1034 75%,#0b0710)}
+body.inCourt main>:not(#stage){margin-inline:3vw}
+body.inCourt #stage{border-radius:0;height:max(440px,calc(100dvh - 172px))}
+body.inCourt.solo #stage{height:max(440px,calc(100dvh - 242px))}
+body.inCourt #seat-judge{top:54px!important}
+body.inCourt .seat{margin-left:calc(37px - var(--radius,37px))}
+body.inCourt .seat.on .ring{box-shadow:0 0 0 3px white,0 0 28px #ff2989}
+body.inCourt #hero{width:min(45vw,71%);height:64%;bottom:9%;filter:drop-shadow(0 0 22px #ff6cc85c) drop-shadow(0 12px 12px #09001a)}
+body.inCourt #box{left:5%;right:5%;background:linear-gradient(115deg,#1c103afa,#090518ed);border-radius:4px 18px 4px 4px;font-size:clamp(17px,1.45vw,25px);line-height:1.45;padding:12px 2vw}
+body.inCourt #nameplate{left:6%;font-size:clamp(15px,1.2vw,22px);box-shadow:4px 3px #19082a}
+@media(min-width:900px) and (min-height:720px){
+ body.inCourt .seat{--radius:min(6dvh,4vw,68px)}
+ body.inCourt .seat,body.inCourt .seat .ring{width:calc(2 * var(--radius));height:calc(2 * var(--radius))}
+ body.inCourt .seat span{font-size:clamp(12px,1vw,18px);padding:2px 10px}
+ body.inCourt #hero{height:67%;bottom:7%}
+ body.inCourt .controls.small{float:left}
+ body.inCourt #courtTools{justify-content:flex-end;margin-top:8px}
+ body.inCourt #status{clear:both;padding-top:6px}
+}
+@media(max-width:560px){
+ body.inCourt .seat{--radius:27px}
+ body.inCourt #hero{width:66%;height:52%;bottom:16%}
+ body.inCourt #box{left:2%;right:2%;font-size:16px}
+}
+.duelDesk{position:relative}
+.paperPop{position:absolute;pointer-events:none;left:50%;top:23%;z-index:2}
+.paperPop i{position:absolute;width:9px;height:16px;background:var(--c);opacity:0}
+@media(prefers-reduced-motion:no-preference){
+ #quickPlay.won .paperPop i:nth-child(odd),#quickPlay.won.fever .paperPop i{animation:popPaper .78s ease-out both}
+}
+@keyframes popPaper{
+ from{transform:rotate(var(--a)) translateY(3vmin);opacity:1}
+ 60%{opacity:.95}
+ to{transform:rotate(var(--a)) translateY(var(--d)) rotate(310deg);opacity:0}
+}
+#arcPanel:has(#quickPlay:not([hidden])){overflow-x:hidden}
