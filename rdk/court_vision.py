@@ -1,0 +1,165 @@
+"""Two seats, no identity tracking. Inputs are ROS 2 ai_msgs landmark arrays."""
+from collections import deque
+import math
+import statistics
+import time
+from threading import Lock
+
+
+def arm_offsets(group):
+    p = group.point
+    def reliable(i):
+        return (i < len(p) and math.isfinite(p[i].x) and math.isfinite(p[i].y)
+                and min(p[i].x, p[i].y) > 0)
+    return {i:p[i].y-p[i+4].y for i in (5,6) if reliable(i) and reliable(i+4)}
+
+
+def lip_change(previous, points):
+    """Compare the same central lower-face landmarks across frames, normalized to face size.
+    A change in vertical spread rejects uniform translation. No fixed 106-point ordering.
+    """
+    if previous is None or len(points) != 106 or len(previous) != 106:
+        return None
+    ids = [i for i, (x, y) in enumerate(previous) if .31 < x < .69 and .60 < y < .89]
+    if len(ids) < 5:
+        return None
+    shift = [points[i][1]-previous[i][1] for i in ids]
+    if max(map(abs, shift)) > .16:
+        return None
+    def spread(data):
+        return statistics.pstdev(data[i][1] for i in ids)
+    return spread(points) - spread(previous)
+
+
+class Mouth:
+    def __init__(self):
+        self.history = deque()
+        self.moving_until = self.open_until = self.quiet_since = None
+        self.track = None
+
+    def feed(self, item, now):
+        if item is None:
+            self.__init__()
+            return
+        track, pts = item
+        if self.track != track or (self.history and now-self.history[-1][0] > .25):
+            self.__init__()
+        self.track = track
+        while self.history and now-self.history[0][0] > .21:
+            self.history.popleft()
+        old = self.history[0][1] if self.history else None
+        self.history.append((now, pts))
+        delta = lip_change(old, pts)
+        if len(self.history)>2:
+            recent=lip_change(self.history[-2][1],pts)
+            if recent is not None and delta is not None and abs(recent)>abs(delta):delta=recent
+        if delta is None:
+            self.quiet_since = self.open_until = self.moving_until = None
+            return
+        if abs(delta) >= .010:
+            if delta > 0 and self.quiet_since is not None and now-self.quiet_since >= .45:
+                self.open_until = now+.23
+            self.moving_until = now+.18
+            self.quiet_since = None
+        elif self.quiet_since is None:
+            self.quiet_since = now
+
+    def read(self, now):
+        if not self.history or now-self.history[-1][0] > .32:
+            return "unknown"
+        if self.open_until and now < self.open_until:
+            return "open"
+        if self.moving_until and now < self.moving_until:
+            return "moving"
+        return "still" if self.quiet_since is not None else "unknown"
+
+
+class Hand:
+    def __init__(self):
+        self.last = self.fired = None
+        self.held = set()
+        self.ticks = 0
+        self.up = None
+        self.armed = True
+        self.seq = 0
+
+    def feed(self, arms, now):
+        arms = arms or {}
+        high = {i for i,v in arms.items() if v>0}
+        if not self.armed:
+            self.held.update(high)
+        down = self.held and all(arms.get(i,0)<-5 for i in self.held)
+        up = True if high else False if down or (arms and self.armed) else None
+        if self.last is None or now-self.last>.65 or self.up!=up:
+            self.ticks=0
+        self.ticks+=1
+        self.up,self.last=up,now
+        if up is False and self.ticks>=4:
+            self.armed=True
+            self.held.clear()
+        if up is True and self.armed and self.ticks>=3:
+            self.seq+=1
+            self.fired=now
+            self.held=high
+            self.armed=False
+
+    def read(self, now):
+        return self.seq if self.fired is not None and now-self.fired<1.25 else 0
+
+
+class Vision:
+    def __init__(self, width=960, flip=False):
+        self.width, self.flip = width, flip
+        self.mouths = [Mouth(), Mouth()]
+        self.hands = [Hand(), Hand()]
+        self.lock = Lock()
+        self.last = {"body": None, "face": None}
+        self.seat = {}
+        self.count = {"body": 0, "face": 0}
+
+    def update(self, kind, msg, now=None):
+        now = time.monotonic() if now is None else now
+        seats = [[], []]
+        for target in msg.targets:
+            groups = [g for g in target.points if g.type == kind+"_kps"]
+            if len(groups) != 1:
+                continue
+            g = groups[0]
+            if kind == "body":
+                value = arm_offsets(g)
+                if not value:
+                    continue
+                x = statistics.mean(g.point[i].x for i in value)
+            else:
+                rects = [r.rect for r in target.rois if r.type == "face"]
+                if len(rects) != 1 or len(g.point) != 106:
+                    continue
+                r = rects[0]
+                if min(r.width, r.height) < 48:
+                    continue
+                x = r.x_offset + r.width/2
+                pts = [((p.x-r.x_offset)/r.width, (p.y-r.y_offset)/r.height) for p in g.point]
+                if any(not math.isfinite(a+b) for a,b in pts):
+                    continue
+                value = (target.track_id, pts)
+            if not 0 < x < self.width:
+                continue
+            side=int(x > self.width/2)
+            if abs(x/self.width-.5)<.035:
+                side=self.seat.get(kind,0)
+            seats[side ^ int(self.flip)].append(value)
+        if sum(map(len,seats))==1:
+            self.seat[kind]=int(bool(seats[1])) ^ int(self.flip)
+        with self.lock:
+            self.last[kind] = now
+            self.count[kind] += 1
+            trackers = self.hands if kind == "body" else self.mouths
+            for tracker, values in zip(trackers, seats):
+                tracker.feed(values[0] if len(values)==1 else None, now)
+
+    def snapshot(self, now=None):
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            return {"frame":self.count["face"],"mouths": [m.read(now) for m in self.mouths],
+                    "arms":[h.up for h in self.hands], "hands": [h.read(now) for h in self.hands],
+                    "fresh": {k: t is not None and now-t < .65 for k,t in self.last.items()}}

@@ -420,6 +420,19 @@
     #soloScore { gap: 6px; padding: 2px 10px; font-size: .78rem; }
     #soloScore small { display: none; }
   }
+  /* The judge stays in the existing top seat while the clerk conducts the hearing. */
+  #stage[data-eyes] #seat-judge img { transition: translate .18s, rotate .18s; }
+  #stage[data-gaze="left"] #seat-judge img { translate:-7% 0; rotate:-6deg; }
+  #stage[data-gaze="right"] #seat-judge img { translate:7% 0; rotate:6deg; }
+  #stage[data-gaze="left"] #seat-plaintiff .ring,
+  #stage[data-gaze="right"] #seat-defendant .ring { box-shadow:0 0 14px var(--gold); }
+  #stage[data-eyes] #seat-judge::after { content:""; position:absolute; right:2px; top:4px;
+    width:10px; height:10px; border:2px solid #190e27; border-radius:50%; background:#feba49; }
+  #stage[data-eyes="on"] #seat-judge::after { background:#56e8ad; }
+body.inCourt #intro,body.inCourt #topics{display:none!important}
+body.inCourt #status{display:block}
+#resetCourt{display:none;position:fixed;right:10px;top:8px;z-index:9999;padding:6px 10px;font-size:13px;transform:none}
+body.inCourt #resetCourt{display:block}
 </style>
 </head>
 <body>
@@ -455,7 +468,7 @@
       <p class="about">AIの弁護人コン太と、<br>声で言い合う裁判ごっこ。<br><small>娯楽作品です。判決に法的な効力はありません。</small></p>
       <div class="rivalCard"><img src="img/lawyerD.png" alt=""><div><b class="display">ライバル コン太</b><span id="rivalLine">はじめての対決！</span></div></div>
       <div id="badgeShelf"></div>
-      <button id="solo" class="big display"><span>🎤 ひとりで挑戦</span></button>
+      <button id="solo" class="big display"><span>🎤 ひとりで挑戦（3ラウンド）</span></button>
       <button id="open" class="versusBtn display"><span>🆚 ふたりで対戦（けんかの裁判）</span></button>
     </div>
     <div id="topics"></div>
@@ -482,6 +495,6 @@
   <pre id="log" style="display:none"></pre>
   <footer>娯楽作品です。判決に法的な効力はありません。<br>BGM：魔王魂</footer>
 </main>
-<script type="module" src="app.js"></script>
+<button id="resetCourt" class="mini">終了してタイトルへ</button><div id="rdkinfo" style="position:fixed;bottom:3px;left:6px;background:#181329ed;color:#fff;z-index:5000;pointer-events:none;padding:3px 9px;border-radius:10px;font:12px system-ui">RDK 接続待ち</div><script type="module" src="app.js"></script>
 </body>
 </html>

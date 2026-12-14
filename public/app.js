@@ -1,5 +1,6 @@
 // おうち裁判の画面。書記官（と弁護人）は Gemini Live がリアルタイムに聞いて進め、
 // 判決は3人の判事（別々の AI）の合議を、裁判長タヌキがまとめて言い渡す。
+import { takePairing, Floor, connectEyes, DIRECTIONS } from "./court-eyes.js";
 import { Live, Speaker, startMic } from "./live.js";
 import { sfx } from "./sfx.js";
 import { PUNISHMENTS } from "./punishments.js";
@@ -331,9 +332,81 @@ function stamp(text) {
   setTimeout(() => $("stamp").classList.remove("on"), 4500);
 }
 
+let eyeKey = takePairing(location,history);
+try {
+ if(eyeKey)sessionStorage.setItem("court-session",eyeKey);
+ else eyeKey=sessionStorage.getItem("court-session")||"";
+} catch {}
+const rdkInfo = msg => { $("rdkinfo").textContent = "RDK · "+msg };
+if(eyeKey)rdkInfo("開廷後に判定開始");else $("rdkinfo").hidden=true;
+let floor = null, disconnectEyes = null;
+function closeEyes() {
+  disconnectEyes?.();
+  disconnectEyes = floor = null;
+  delete $("stage").dataset.gaze;
+  delete $("stage").dataset.eyes;
+  $("seat-judge").removeAttribute("title");
+}
+
+function startEyes(gen) {
+  if (!eyeKey || gen !== courtGen || userClosed) return;
+  const cues = floor = new Floor();
+  const callSeat = i => parties[i] ? parties[i]+"さん" : i === 0 ? "原告さん" : "被告さん";
+  const remind = text => live.send({clientContent:{turns:[{role:"user",parts:[{text}]}],turnComplete:true}});
+  disconnectEyes = connectEyes(eyeKey, data => {
+    if (gen !== courtGen || userClosed || judged || adjourned || paused ||
+        document.hidden || $("cam").style.display === "block") {
+      rdkInfo("判定休止中"); cues.reset();
+      delete $("stage").dataset.gaze;
+      return "center";
+    }
+    const available = data?.fresh?.body || data?.fresh?.face;
+    $("stage").dataset.eyes = available ? "on" : "off";
+    $("seat-judge").title = available ? "裁判長のカメラ接続中" : "カメラ待機中・声で続けられます";
+    const {events, look} = cues.sample(data, performance.now(), mode==="versus" && speaker.busy);
+    rdkInfo(!data?"通信待ち":!data.fresh.body?"映像待ち":(data.hands.some(Boolean)?"挙手を検出":data.arms?.includes(true)?"手が肩より上":data.arms?.includes(false)?"腕を検出":"肩・手首待ち")+" ／ "+(data.fresh.face&&data.mouths.some(v=>v!=="unknown")?"口元を検出":"口元待ち"));
+    const direction = DIRECTIONS[look] ?? "center";
+    $("stage").dataset.gaze = direction;
+    for (const event of events) {
+      if(mode==="solo"){
+        if(event.type==="hand")shout("異議あり！");
+        continue;
+      }
+      const name = callSeat(event.seat);
+      evt("eyes", event.type+" "+event.seat);
+      if (event.type === "hand") {
+        shout("異議あり！");
+      } else if (event.type === "invite") {
+        const order = event.both ? "二人とも挙手。順番に聞く。" : "";
+        remind("（"+order+name+"が挙手。今の人が話し終えたらタヌ吉が「"+name+"、どうぞ！」と一言。異議ありの演出は再生済み。）");
+      } else if (event.type === "hold") {
+        speaker.stop();
+        beat?.loud(false);
+        talk(false);
+        speakingTurn = "";
+        lastCalled = event.seat;
+        closeNote();
+        onStage("judge", name+"、続きどうぞ。", {fresh:true});
+        shout("待った！");
+        // Keep the same floor in Live's context. No extra model turn during the pause.
+        live.send({clientContent:{turns:[{role:"user",parts:[{text:
+          "（裁判長が待ったをかけました。直前の指名は保留。"+name+"が話を続けます。タヌ吉はその続きを聞いてから進行。）"
+        }]}],turnComplete:false}});
+      } else if (event.type === "prompt") {
+        remind("（タヌ吉が同じ"+name+"に「まだ続きある？」と一度だけ短く聞いて待つ。）");
+      }
+    }
+    return direction;
+  });
+}
+
 async function openCourt(resume = false) {
+  $("intro").classList.add("hide");
+  $("topics").style.display="none";
+  document.body.classList.add("inCourt");
+  closeEyes();
   userClosed = false;
-  courtGen++;
+  const gen = ++courtGen;
   layoutSeats(mode);
   if (!resume) {
     STEPS = mode === "solo" ? SOLO_STEPS : VERSUS_STEPS;
@@ -393,9 +466,11 @@ async function openCourt(resume = false) {
   status("開廷の準備中…");
   try {
     const { token, model } = await api("/api/token");
+    if(gen!==courtGen||userClosed)return;
     speaker = new Speaker();
     onStage("judge", "これより、おうち裁判を開廷します。", { fresh: true });
     if (!resume) await sfx.fanfare(speaker.ctx);
+    if(gen!==courtGen||userClosed)return;
     beat = sfx.bgm(); // 魔王魂のBGM（落ち着き→議論→白熱）
     if (!resume) {
       heatVal = 0;
@@ -405,6 +480,7 @@ async function openCourt(resume = false) {
       $("pts").textContent = "0";
     }
     heat(0);
+    if (gen !== courtGen || userClosed) return;
     live = new Live({
       token,
       model,
@@ -418,13 +494,18 @@ async function openCourt(resume = false) {
       },
       on: {
         ready: async () => {
+          if (gen !== courtGen || userClosed) return;
+          startEyes(gen);
           const restart = resume && record.length ? `接続が切れたので再開します。これまでの法廷記録:\n${record.map((r) => `${r.who}: ${r.text}`).join("\n").slice(-3000)}\n続きから進めてください（開廷の宣言はしない）。${judged ? "判決はもう出ています。" : ""}` : "開廷してください。";
           live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: restart }] }], turnComplete: true } });
           try {
-            stopMic = await startMic((b64, lvl) => {
-              if (judging || paused || npcTalking) return;
+            const stop = await startMic((b64, lvl) => {
+              if (gen !== courtGen || userClosed || judging || paused || npcTalking) return;
+              floor?.level(lvl, performance.now(), speaker.busy);
               live.audio(b64);
             });
+            if (gen !== courtGen || userClosed) return stop();
+            stopMic = stop;
             status("開廷中：そのまま話しかけてください");
           } catch (e) {
             status(`マイクが使えません（${e.message}）。ブラウザのマイクの許可を確かめてください。`, true);
@@ -432,16 +513,18 @@ async function openCourt(resume = false) {
           ["close", "objection", "evidenceBtn", "ronpa", "verdictBtn", "pauseBtn"].forEach((id) => ($(id).disabled = false));
         },
         audio: (b64) => {
-          if (paused || userClosed) return; // 閉じたあとに届いた声は鳴らさない
+          if (gen !== courtGen || paused || userClosed || floor?.drop || floor?.waiting) return;
+          if(mode==="versus")floor?.response(performance.now());
           talk(true);
           beat?.loud(true);
           speaker.play(b64);
         },
         heard: (t) => {
-          if (userClosed || Date.now() < ignoreHeardUntil) return;
+          if (gen !== courtGen || userClosed || Date.now() < ignoreHeardUntil) return;
+          floor?.heard(performance.now());
 
           if (/論破|ろんぱ/.test(t)) ronpa();
-          else if (/異議あり|いぎあり/.test(t)) {
+          else if (/異議あり|いぎあり/.test(t) && (!floor || floor.objection(performance.now()))) {
             objectionCount++;
             heat(15);
             score(50, "異議");
@@ -455,7 +538,8 @@ async function openCourt(resume = false) {
           heardTurn += t;
         },
         said: (t) => {
-          if (userClosed) return; // 閉じたあとの文字起こしは無視（10/21 結果のあとも話し続けた）
+          if (gen !== courtGen || userClosed || floor?.drop || floor?.waiting) return;
+          if(mode==="versus")floor?.response(performance.now());
           if (/これにて閉廷|閉廷します|閉廷！/.test(speakingTurn + t)) adjourn();
           if (/議論タイム|言い返し|反論はある/.test(speakingTurn + t)) phase("debate");
           const said = speakingTurn + t;
@@ -500,11 +584,15 @@ async function openCourt(resume = false) {
           note(CAST[id].name, t);
         },
         interrupted: () => {
+          if (gen !== courtGen) return;
+          floor?.endResponse();
           beat?.loud(false);
           speaker.stop();
           talk(false);
         },
         turnComplete: () => {
+          if (gen !== courtGen) return;
+          floor?.endResponse();
           dbg.tc++;
           turnWaiters.splice(0).forEach((r) => r());
           if (speaker) speaker.rate = 1; // 次の番は書記官の声から
@@ -514,9 +602,18 @@ async function openCourt(resume = false) {
           closeNote();
           setTimeout(() => !speaker.busy && talk(false), 400);
         },
-        toolCall: (calls) => !userClosed && calls.forEach((c) => (c.name === "investigate" ? investigateCall(c) : judge(c))),
+        toolCall: (calls) => {
+          if (gen !== courtGen || userClosed) return;
+          if (floor?.drop || floor?.waiting) {
+            live.toolResponse(calls.map(({id,name}) => ({id,name,response:{result:"まだ話の途中。判決や調査は保留。"}})));
+            return;
+          }
+          calls.forEach(c => c.name === "investigate" ? investigateCall(c) : judge(c));
+        },
         goAway: () => status("まもなく接続が切れます（10分ごと）"),
         closed: (e) => {
+          if (gen !== courtGen) return;
+          closeEyes();
           if (userClosed) return status("閉廷しました");
           beat?.loud(false);
           status(`接続が切れました（${e?.code ?? ""} ${e?.reason ?? ""}）。「再開する」で続きから始められます。`, true);
@@ -526,6 +623,8 @@ async function openCourt(resume = false) {
       },
     });
   } catch (e) {
+    if(gen!==courtGen||userClosed)return;
+    $("resume").style.display="inline-block";
     status(`開廷できませんでした: ${e.message}`, true);
     $("open").disabled = false;
   }
@@ -553,6 +652,7 @@ async function closeAfterSpeech(ms = 6000) {
 function shutLive() {
   if (userClosed) return;
   userClosed = true;
+  closeEyes();
   evt("live", "closed");
   stopMic?.();
   stopMic = null;
@@ -578,6 +678,7 @@ async function judge(call) {
     return;
   }
   judged = true;
+  closeEyes();
   endTurn();
   step("verdict");
   judging = true;
@@ -1289,6 +1390,7 @@ let adjourned = false;
 async function adjourn() {
   if (adjourned) return;
   adjourned = true;
+  closeEyes();
   closeAfterSpeech(6000); // 「これにて閉廷」を言い終えたら、マイクと Live を閉じる（ふたりで対戦も）
   step("closed");
   shout("閉廷！");
@@ -1343,8 +1445,7 @@ async function resultCard(result, v) {
   $("resultClose").onclick = () => $("result").classList.remove("on");
   $("again").onclick = () => {
     $("result").classList.remove("on");
-    closeCourt();
-    setTimeout(() => $("solo").click(), 1700);
+    closeCourt(true);
   };
   // 記録を文字のファイルで保存（お題・点数・会話の全文）
   $("saveLog").onclick = () => {
@@ -1690,33 +1791,18 @@ function submitEvidence() {
   note("証拠品", `${label}を提出`);
 }
 
-function closeCourt() {
-  userClosed = true;
-  setTimeout(() => {
-    $("intro").classList.remove("hide");
-    layoutSeats("solo");
-    loadRival();
-    showShelf();
-    $("topicCard").style.display = "none";
-    $("soloScore").style.display = "none";
-    $("feverClock").textContent = "";
-    $("box").textContent = "";
-    $("status").textContent = "";
-    $("turnBtn").style.display = "none";
-    $("kotodama").classList.remove("on");
-    $("result").classList.remove("on");
-    $("stage").classList.remove("debate", "fever", "glitch");
-    document.querySelectorAll(".fly, .nsd").forEach((el) => el.remove());
-    document.body.classList.remove("solo", "versus");
-    document.querySelectorAll("#steps span").forEach((el) => (el.className = ""));
-  }, 1500);
-  beat?.stop();
+function closeCourt(again=false) {
+  ++courtGen;
+  userClosed=true;
+  closeEyes();
+  clearInterval(soloClock);
+  clearInterval(turnTimer);
   stopMic?.();
   live?.close();
   speaker?.stop();
-  hideCamera();
-  $("open").disabled = false;
-  ["close", "objection", "evidenceBtn", "ronpa", "verdictBtn", "pauseBtn"].forEach((id) => ($(id).disabled = true));
+  beat?.stop();
+  if(again)try{sessionStorage.setItem("courtAgain","1")}catch{}
+  location.reload();
 }
 
 $("open").onclick = () => {
@@ -1770,6 +1856,11 @@ $("solo").onclick = async () => {
       draw();
     };
     $("topics").querySelectorAll(".side").forEach((b) => (b.onclick = async () => {
+      if(document.body.classList.contains("inCourt"))return;
+      document.body.classList.add("inCourt");
+      $("topics").style.display="none";
+      $("intro").classList.add("hide");
+      status("対戦を準備中…");
       mode = "solo";
       document.body.classList.remove("versus");
       document.body.classList.add("solo");
@@ -1783,7 +1874,7 @@ $("solo").onclick = async () => {
             showHintCards();
           })
           .catch(() => (bullets = []));
-        rivalInfo = await api("/api/rival", {});
+        rivalInfo = await Promise.race([api("/api/rival", {}),new Promise(resolve=>setTimeout(()=>resolve(rivalInfo),4000))]);
         rivalInfo.lastResult = rivalInfo.last;
         startLevel = rivalInfo.level ?? 1;
       } catch {}
@@ -1800,10 +1891,8 @@ $("solo").onclick = async () => {
   }
 };
 $("resume").onclick = () => openCourt(true);
-$("close").onclick = async () => {
-  await adjourn();
-  setTimeout(closeCourt, 1500);
-};
+$("close").onclick = () => closeCourt();
+$("resetCourt").onclick = () => closeCourt();
 $("ronpa").onclick = () => ronpa();
 $("turnBtn").onclick = () => live?.send({ clientContent: { turns: [{ role: "user", parts: [{ text: "（以上です。子どもが話し終わりました。受けて次へ進んでください）" }] }], turnComplete: true } });
 $("pauseBtn").onclick = togglePause;
@@ -1813,6 +1902,7 @@ $("verdictBtn").onclick = () => {
   live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: "判決お願いします！（判決ボタンが押されました。すぐ call_judge を呼んでください）" }] }], turnComplete: true } });
 };
 $("objection").onclick = () => {
+  if (floor && !floor.objection(performance.now())) return;
   objectionCount++;
   heat(15);
   score(50, "異議");
@@ -1890,3 +1980,10 @@ async function loadRival() {
   } catch {}
 }
 loadRival();
+
+try {
+ if(sessionStorage.getItem("courtAgain")==="1"){
+  sessionStorage.removeItem("courtAgain");
+  $("solo").click();
+ }
+}catch{}
