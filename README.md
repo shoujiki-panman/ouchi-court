@@ -1,5 +1,7 @@
 # おうち裁判 (Ouchi Court) — a 3-minute AI debate court for kids
 
+**さあ、仲良くケンカしよう。**  [ゲームの原点と、改修しても守る五つの瞬間](GAME_DESIGN.md)
+
 > A **web simulation** of an Alexa+-style voice experience, built for the
 > Build, Ship, Shape: Amazon Developer Hackathon (Alexa+ track).
 > It is not connected to Alexa+ directly.
