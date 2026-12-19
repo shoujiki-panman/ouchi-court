@@ -471,12 +471,13 @@
   <div class="controls small">
     <button id="evidenceBtn" class="mini" disabled>📷 証拠品</button>
     <button id="pauseBtn" class="mini" disabled title="一時停止" aria-label="一時停止"><span>⏸</span></button>
+    <button id="music" class="mini" aria-pressed="true" hidden>BGM オン</button>
     <button id="close" class="mini" disabled title="閉廷" aria-label="閉廷">✕</button>
     <button id="verdictBtn" class="mini" disabled style="display:none"><span>⚖️ 判決へ</span></button>
     <input id="pass" type="password">
   </div>
   <div id="cam"><video id="video" autoplay playsinline muted></video><br><button id="submitEv"><span>この証拠品を突きつける</span></button> <button id="cancelEv" class="sub"><span>やめる</span></button></div>
-  <div id="status"></div>
+  <div id="status" role="status"></div>
   <div id="evidence"></div>
   <!-- 会話の記録はコードが使うので残す（画面には出さない 10/21） -->
   <pre id="log" style="display:none"></pre>

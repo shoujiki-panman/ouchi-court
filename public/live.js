@@ -22,22 +22,27 @@ export class Speaker {
     this.wave = new Uint8Array(this.analyser.fftSize);
     this.next = 0;
     this.playing = new Set();
+    this.generation = 0;
     // 声の高さ（コン太・ポン子は速く高くして、書記官と別人に聞こえるようにする 10/16）
     this.rate = 1;
   }
   // WAV（判事の声）は丸ごとデコードして鳴らす
   async playWav(b64) {
+    const active = this.generation;
     // 再生が止められている（スマホで音が許可されていない等）なら、待たずに進む
     // 再生の許可を頼むが、ユーザーの操作がないと返ってこないことがあるので0.5秒で見切る
     if (this.ctx.state !== "running") await Promise.race([this.ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 500))]);
     if (this.ctx.state !== "running") return;
     const buf = await this.ctx.decodeAudioData(fromBase64(b64).buffer);
+    if(active!==this.generation)return;
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.connect(this.analyser);
     const at = Math.max(this.ctx.currentTime + 0.03, this.next);
     src.start(at);
     this.next = at + buf.duration;
+    this.playing.add(src);
+    src.onended = () => this.playing.delete(src);
     // 「鳴り終わり」が来ないこともある（画面が裏にあるとき等）ので、長さ＋1秒で見切る
     return new Promise((done) => {
       src.addEventListener("ended", done);
@@ -87,6 +92,7 @@ export class Speaker {
     return Math.min(1, Math.sqrt(sum / this.wave.length) * 4);
   }
   stop() {
+    this.generation++;
     for (const s of this.playing) s.stop();
     this.playing.clear();
     this.next = 0;
@@ -100,21 +106,45 @@ export class Speaker {
 // マイク → 16kHz・16bit の PCM を 100ms ごとに渡す
 export async function startMic(onChunk) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  const ctx = new AudioContext({ sampleRate: 16000 });
-  await ctx.audioWorklet.addModule("capture-worklet.js");
-  const node = new AudioWorkletNode(ctx, "capture");
-  node.port.onmessage = (e) => {
-    // 声の大きさ（0〜1）も一緒に渡す（ひとりで挑戦の「黙ったら番を終える」に使う）
-    const pcm = new Int16Array(e.data);
-    let sum = 0;
-    for (let i = 0; i < pcm.length; i += 4) sum += (pcm[i] / 32768) ** 2;
-    onChunk(toBase64(new Uint8Array(e.data)), Math.min(1, Math.sqrt(sum / (pcm.length / 4)) * 6));
+  const [track] = stream.getTracks();
+  let ctx, node, stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    if (ctx) ctx.onstatechange = null;
+    if (node) node.port.onmessage = null;
+    for (const event of ["mute","unmute","ended"]) track?.removeEventListener?.(event,changed);
+    stream.getTracks().forEach(t=>t.stop());
+    ctx?.close();
   };
-  ctx.createMediaStreamSource(stream).connect(node);
-  return () => {
-    stream.getTracks().forEach((t) => t.stop());
-    ctx.close();
+  // Capture and playback use separate contexts. Recover only the existing
+  // stream on a gesture, never reopen the microphone after leaving court.
+  stop.state = () => stopped || track?.readyState === "ended" || ctx.state === "closed" ? "ended"
+    : track?.muted ? "muted" : ctx.state || "running";
+  stop.resume = () => {
+    if (!stopped && (ctx.state === "suspended" || ctx.state === "interrupted")) ctx.resume().catch(()=>{});
   };
+  const changed = () => { if (!stopped) stop.onchange?.(stop.state()); };
+  try {
+    ctx = new AudioContext({ sampleRate: 16000 });
+    ctx.onstatechange = changed;
+    for (const event of ["mute","unmute","ended"]) track?.addEventListener?.(event,changed);
+    stop.resume();
+    await ctx.audioWorklet.addModule("capture-worklet.js");
+    node = new AudioWorkletNode(ctx, "capture");
+    node.port.onmessage = (e) => {
+      // 声の大きさ（0〜1）も一緒に渡す（ひとりで挑戦の「黙ったら番を終える」に使う）
+      const pcm = new Int16Array(e.data);
+      let sum = 0;
+      for (let i = 0; i < pcm.length; i += 4) sum += (pcm[i] / 32768) ** 2;
+      onChunk(toBase64(new Uint8Array(e.data)), Math.min(1, Math.sqrt(sum / (pcm.length / 4)) * 6));
+    };
+    ctx.createMediaStreamSource(stream).connect(node);
+    return stop;
+  } catch (error) {
+    stop();
+    throw error;
+  }
 }
 
 export class Live {

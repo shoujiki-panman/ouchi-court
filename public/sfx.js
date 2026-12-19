@@ -1,3 +1,4 @@
+import { track } from "./activated-audio.js";
 // 法廷の効果音を、ブラウザの中で音から作る（素材ファイルを配らないため）。
 // 開廷のファンファーレ・審議中のドラムロール・判決のシンバル・木槌。
 
@@ -146,14 +147,22 @@ export const sfx = {
     });
   },
   // 法廷のBGM（魔王魂の曲）：盛り上がりで 落ち着き→議論→白熱 を切りかえる。人が話す番は小さく（マイクが拾うと返事が止まる）
-  bgm() {
-    const tracks = { calm: new Audio("bgm/calm.mp3"), debate: new Audio("bgm/debate.mp3"), hot: new Audio("bgm/hot.mp3") };
+  bgm(ctx, muted = false, onError = () => {}) {
+    const tracks = { calm: track(ctx, "bgm/calm.mp3"), debate: track(ctx, "bgm/debate.mp3"), hot: track(ctx, "bgm/hot.mp3") };
     for (const a of Object.values(tracks)) {
       a.loop = true;
       a.volume = 0;
-      a.preload = "auto";
     }
-    let now = null, loud = false, on = true, timer;
+    let now = "calm", loud = false, on = true, paused = false, timer;
+    const enabled = () => on && !paused && !muted;
+    // ミュートと一時停止は別々に扱い、曲の位置だけを保持する。
+    const silence = () => {
+      clearInterval(timer);
+      for (const a of Object.values(tracks)) {
+        a.pause();
+        a.volume = 0;
+      }
+    };
     const target = () => (loud ? 0.32 : 0.08);
     const fade = () => {
       clearInterval(timer);
@@ -163,32 +172,53 @@ export const sfx = {
           const goal = on && k === now ? target() : 0;
           const v = a.volume + Math.sign(goal - a.volume) * 0.02;
           a.volume = Math.abs(goal - a.volume) < 0.02 ? goal : Math.min(1, Math.max(0, v));
-          if (a.volume === 0 && k !== now && !a.paused) a.pause();
+          if (a.volume === 0 && (!on || k !== now) && !a.paused) a.pause();
           if (a.volume !== goal) done = false;
         }
         if (done) clearInterval(timer);
       }, 60);
     };
-    const play = (k) => {
-      if (k === now) return;
-      now = k;
-      tracks[k].play().catch(() => {});
+    const play = () => {
+      if (!enabled()) return;
+      const key = now;
+      tracks[key].play().catch(error => {
+        if (!enabled() || key !== now) return;
+        muted = true;
+        silence();
+        onError(error, key);
+      });
       fade();
     };
-    play("calm");
+    play();
     return {
       stop: () => {
+        if (!on) return;
         on = false;
+        for (const a of Object.values(tracks)) if (a.pending) a.pause();
         fade();
       },
       faster: () => {},
-      level: (v) => play(v >= 1 ? "hot" : v >= 0.5 ? "debate" : "calm"),
-      loud: (yes) => {
-        loud = yes;
-        fade();
+      level: (v) => {
+        const next = v >= 1 ? "hot" : v >= 0.5 ? "debate" : "calm";
+        if (!on || next === now) return;
+        if (tracks[now].pending) tracks[now].pause();
+        now = next;
+        play();
       },
-      pause: () => Object.values(tracks).forEach((a) => a.pause()),
-      resume: () => now && tracks[now].play().catch(() => {}),
+      loud: (yes) => {
+        if (loud === yes) return;
+        loud = yes;
+        if (enabled()) fade();
+      },
+      pause() { paused = true; silence(); },
+      resume() { paused = false; play(); },
+      toggle() {
+        muted = !muted;
+        if (muted) silence();
+        else play();
+        return muted;
+      },
+      get muted() { return muted; },
       get track() { return now; },
     };
   },

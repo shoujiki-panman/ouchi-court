@@ -2,6 +2,7 @@
 // 判決は3人の判事（別々の AI）の合議を、裁判長タヌキがまとめて言い渡す。
 import { Live, Speaker, startMic } from "./live.js";
 import { sfx } from "./sfx.js";
+import { activate, track } from "./activated-audio.js";
 import { PUNISHMENTS } from "./punishments.js";
 import { addressedParty, selfNamedParty } from "./names.js";
 
@@ -127,7 +128,10 @@ const evidence = [];
 let mode = "versus", topic = null, side = "賛成";
 let live, stopMic, speaker, camStream, judging = false, speakingTurn = "", who = "", heardTurn = "", lastStatement = "";
 
-const pass = () => $("pass").value || localStorage.getItem("ouchi-court-pass") || "";
+// A private or embedded browser may disable storage. It must still be possible to open court.
+function readPass(){try{return localStorage.getItem("ouchi-court-pass") || ""}catch{return ""}}
+function savePass(){try{localStorage.setItem("ouchi-court-pass", $("pass").value)}catch{}}
+const pass = () => $("pass").value || "";
 // この端末の合図（乱数）。コン太の戦績を端末ごとに分けるためだけに使う。保存できない環境ではこのページの間だけ
 let memCourtId = "";
 const courtId = () => {
@@ -207,7 +211,7 @@ function npcSay(id, key, text) {
   closeNote();
   if (paused) return new Promise((r) => setTimeout(r, 1200));
   return new Promise((done) => {
-    const a = new Audio(`voice/${id === "lawyerD" ? "kon" : "pon"}-${key}.mp3`);
+    const a = track(speaker.ctx, `voice/${id === "lawyerD" ? "kon" : "pon"}-${key}.mp3`);
     a.volume = 0.95;
     let ended = false;
     const end = () => {
@@ -224,7 +228,7 @@ function npcSay(id, key, text) {
     talk(true);
     beat?.loud(false);
     a.play().catch(end);
-    setTimeout(end, 6000);
+    setTimeout(() => { if (!ended) { a.pause(); end(); } }, 6000);
   });
 }
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -331,16 +335,51 @@ function stamp(text) {
   setTimeout(() => $("stamp").classList.remove("on"), 4500);
 }
 
+// Use the same output through topic selection, fanfare, speech, and retries.
+function unlockAudio() {
+  if (!speaker || speaker.ctx.state === "closed") speaker = new Speaker();
+  activate(speaker.ctx);
+}
+function restoreAudio() {
+  if (userClosed || paused) return;
+  activate(speaker?.ctx);
+  stopMic?.resume?.();
+}
+for (const event of ["click", "keydown"]) {
+  document.addEventListener(event, restoreAudio, { capture: true });
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && live) restoreAudio();
+});
+let musicMuted=false;
+function showMusic(failed=false) {
+  $("music").textContent = failed ? "BGM 再試行" : musicMuted ? "BGM オフ" : "BGM オン";
+  $("music").setAttribute("aria-pressed", String(!failed && !musicMuted));
+}
+$("music").onclick = () => {
+  if (!beat) return;
+  musicMuted = beat.toggle();
+  showMusic();
+};
+function resetPause() {
+  paused = false;
+  $("paused").classList.remove("on");
+  $("pauseBtn").querySelector("span").textContent = "⏸";
+  $("pauseBtn").title = "一時停止";
+  $("pauseBtn").setAttribute("aria-label", "一時停止");
+}
+
 async function openCourt(resume = false) {
   userClosed = false;
-  courtGen++;
+  const gen = ++courtGen;
+  let ended = false, turn = 0;
+  const stale = () => ended || gen !== courtGen || userClosed;
+  resetPause();
   layoutSeats(mode);
   if (!resume) {
     STEPS = mode === "solo" ? SOLO_STEPS : VERSUS_STEPS;
     stepNow = -1;
     step("open");
-    paused = false;
-    $("paused").classList.remove("on");
   }
   if (!resume) {
     parties.length = 0;
@@ -384,19 +423,29 @@ async function openCourt(resume = false) {
   $("resume").style.display = "none";
   if (resume) {
     stopMic?.();
+    stopMic = null;
+    live?.close();
     beat?.stop();
+    speakingTurn = heardTurn = "";
   }
   judged = resume ? judged : false;
   adjourned = false;
-  localStorage.setItem("ouchi-court-pass", pass());
+  savePass();
   $("open").disabled = true;
   status("開廷の準備中…");
   try {
+    unlockAudio();
+    speaker.stop();
     const { token, model } = await api("/api/token");
-    speaker = new Speaker();
+    if (stale()) return;
     onStage("judge", "これより、おうち裁判を開廷します。", { fresh: true });
     if (!resume) await sfx.fanfare(speaker.ctx);
-    beat = sfx.bgm(); // 魔王魂のBGM（落ち着き→議論→白熱）
+    if (stale()) return;
+    beat = sfx.bgm(speaker.ctx, musicMuted, () => {
+      if (!stale()) showMusic(true);
+    });
+    $("music").hidden = false;
+    showMusic();
     if (!resume) {
       heatVal = 0;
       points = 0;
@@ -418,27 +467,43 @@ async function openCourt(resume = false) {
       },
       on: {
         ready: async () => {
+          if (stale()) return;
           const restart = resume && record.length ? `接続が切れたので再開します。これまでの法廷記録:\n${record.map((r) => `${r.who}: ${r.text}`).join("\n").slice(-3000)}\n続きから進めてください（開廷の宣言はしない）。${judged ? "判決はもう出ています。" : ""}` : "開廷してください。";
           live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: restart }] }], turnComplete: true } });
           try {
-            stopMic = await startMic((b64, lvl) => {
-              if (judging || paused || npcTalking) return;
+            const stop = await startMic((b64, lvl) => {
+              if (stale() || judging || paused || npcTalking) return;
               live.audio(b64);
             });
+            if (stale()) return stop();
+            stopMic = stop;
+            stop.onchange = state => {
+              if (stale() || stopMic!==stop) return;
+              if (state==="ended") return live?.close();
+              if (paused || judging) return;
+              if (state==="muted") status("マイクから音が届いていません。入力機器を確認してね。",true);
+              else if (state!=="running") status("マイクが休止中です。画面をタップしてね。",true);
+              else if ($("status").textContent.startsWith("マイク")) status("開廷中");
+            };
+            restoreAudio();
             status("開廷中：そのまま話しかけてください");
+            stop.onchange(stop.state());
           } catch (e) {
+            if (stale()) return;
             status(`マイクが使えません（${e.message}）。ブラウザのマイクの許可を確かめてください。`, true);
+            $("resume").style.display="inline-block";
           }
           ["close", "objection", "evidenceBtn", "ronpa", "verdictBtn", "pauseBtn"].forEach((id) => ($(id).disabled = false));
         },
         audio: (b64) => {
-          if (paused || userClosed) return; // 閉じたあとに届いた声は鳴らさない
+          if (paused || stale()) return;
+          turn++;
           talk(true);
           beat?.loud(true);
           speaker.play(b64);
         },
         heard: (t) => {
-          if (userClosed || Date.now() < ignoreHeardUntil) return;
+          if (stale() || Date.now() < ignoreHeardUntil) return;
 
           if (/論破|ろんぱ/.test(t)) ronpa();
           else if (/異議あり|いぎあり/.test(t)) {
@@ -455,7 +520,7 @@ async function openCourt(resume = false) {
           heardTurn += t;
         },
         said: (t) => {
-          if (userClosed) return; // 閉じたあとの文字起こしは無視（10/21 結果のあとも話し続けた）
+          if (stale()) return;
           if (/これにて閉廷|閉廷します|閉廷！/.test(speakingTurn + t)) adjourn();
           if (/議論タイム|言い返し|反論はある/.test(speakingTurn + t)) phase("debate");
           const said = speakingTurn + t;
@@ -500,32 +565,57 @@ async function openCourt(resume = false) {
           note(CAST[id].name, t);
         },
         interrupted: () => {
+          if (stale()) return;
+          turn++;
           beat?.loud(false);
           speaker.stop();
           talk(false);
         },
         turnComplete: () => {
+          if (stale()) return;
           dbg.tc++;
           turnWaiters.splice(0).forEach((r) => r());
           if (speaker) speaker.rate = 1; // 次の番は書記官の声から
           speakingTurn = "";
 
-          setTimeout(() => !speaker.busy && beat?.loud(false), 600);
+          const finished = ++turn;
+          const settle = () => {
+            if (stale() || finished !== turn || paused) return;
+            if (speaker.busy) return setTimeout(settle, 100);
+            beat?.loud(false);
+            talk(false);
+          };
+          settle();
           closeNote();
-          setTimeout(() => !speaker.busy && talk(false), 400);
         },
-        toolCall: (calls) => !userClosed && calls.forEach((c) => (c.name === "investigate" ? investigateCall(c) : judge(c))),
-        goAway: () => status("まもなく接続が切れます（10分ごと）"),
+        toolCall: (calls) => !stale() && calls.forEach((c) => (c.name === "investigate" ? investigateCall(c) : judge(c))),
+        goAway: () => !stale() && status("まもなく接続が切れます（10分ごと）"),
         closed: (e) => {
+          if (gen !== courtGen || ended) return;
+          ended = true;
           if (userClosed) return status("閉廷しました");
-          beat?.loud(false);
-          status(`接続が切れました（${e?.code ?? ""} ${e?.reason ?? ""}）。「再開する」で続きから始められます。`, true);
+          stopMic?.();
+          stopMic = null;
+          speaker?.stop();
+          beat?.stop();
+          $("music").hidden = true;
+          talk(false);
+          resetPause();
+          $("pauseBtn").disabled = true;
+          $("close").disabled = false;
+          const idle = e?.code === 1008 && /inactivity/i.test(e.reason ?? "");
+          status((idle ? "音声の送信が途切れました。" : "接続が切れました。") + "「再開する」でつなぎ直せます。", true);
           $("resume").style.display = "inline-block";
         },
-        error: (m) => status(m, true),
+        error: (m) => !stale() && status(m, true),
       },
     });
   } catch (e) {
+    if (stale()) return;
+    beat?.stop();
+    $("music").hidden=true;
+    $("close").disabled=false;
+    $("resume").style.display="inline-block";
     status(`開廷できませんでした: ${e.message}`, true);
     $("open").disabled = false;
   }
@@ -565,6 +655,7 @@ function reply(call, result) {
   else live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: `（${result}）` }] }], turnComplete: true } });
 }
 async function judge(call) {
+  const judgmentGeneration = courtGen;
   evt("judge", call.id ? "ai" : "code");
   if (call.name !== "call_judge") return;
   boxHold = false;
@@ -609,18 +700,24 @@ async function judge(call) {
     // 判決の声は、投票を見せているあいだに作っておく（前は投票が終わってから作っていて待たされた）
     const voiceP = api("/api/voice", { text: v.speech }).catch(() => null);
     await voteTime(v.panel ?? []);
-    // 声が間に合わなければ待たずに文字で進む（テンポ優先）
-    const voice = await Promise.race([voiceP, new Promise((r) => setTimeout(() => r(null), 3000))]);
+    // 投票後はすぐに文字を出す。読み上げは文字送りの間も受け付ける。
+    const reading = Promise.race([voiceP, new Promise((r) => setTimeout(() => r(null), 10500))]);
     drum.stop();
     await sfx.cymbal(speaker.ctx);
     stamp(v.stamp ?? "和解");
     react("verdict");
     flash();
     onStage("judge", v.speech, { fresh: true });
-    talk(true);
     note("裁判長タヌキ", v.speech);
     closeNote();
-    if (voice) await (voice.mimeType?.includes("wav") ? speaker.playWav(voice.audio) : speaker.play(voice.audio));
+    const voice = await reading;
+    if (userClosed || judgmentGeneration !== courtGen) return;
+    if (voice?.audio) {
+      talk(true);
+      try {
+        await (voice.mimeType?.includes("wav") ? speaker.playWav(voice.audio) : speaker.play(voice.audio));
+      } catch { console.warn("判決の音声を再生できませんでした"); }
+    }
     talk(false);
     motion("slam", 520);
     await sfx.gavel(speaker.ctx);
@@ -846,6 +943,7 @@ function togglePause() {
     talk(false);
     status("一時停止中");
   } else {
+    restoreAudio();
     status("開廷中");
     beat?.resume?.();
     live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: "（一時停止から再開しました。今どこまで進んでいたかを一言で言って、続きから進めてください）" }] }], turnComplete: true } });
@@ -1692,6 +1790,8 @@ function submitEvidence() {
 
 function closeCourt() {
   userClosed = true;
+  $("music").hidden=true;
+  $("resume").style.display="none";
   setTimeout(() => {
     $("intro").classList.remove("hide");
     layoutSeats("solo");
@@ -1775,6 +1875,7 @@ $("solo").onclick = async () => {
       document.body.classList.add("solo");
       topic = chosen;
       side = b.dataset.s;
+      unlockAudio();
       try {
         // 証拠カード（証拠のカード）を3つ配る。論破タイムで撃つ弾
         api("/api/kotodama", { topic: topic.motion, side, detail: topic.detail ?? topic.background, pro: topic.pro, con: topic.con })
@@ -1822,8 +1923,8 @@ $("objection").onclick = () => {
 $("evidenceBtn").onclick = showCamera;
 $("submitEv").onclick = submitEvidence;
 $("cancelEv").onclick = hideCamera;
-$("pass").value = localStorage.getItem("ouchi-court-pass") ?? "";
-$("pass").oninput = () => localStorage.setItem("ouchi-court-pass", $("pass").value);
+$("pass").value = readPass();
+$("pass").oninput = savePass;
 
 // 確かめ用（?debug のときだけ）：声の代わりに文字で発言する
 if (new URLSearchParams(location.search).has("debug")) {
