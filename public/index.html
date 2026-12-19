@@ -225,7 +225,6 @@
   #intro .versusBtn { font-size: 1rem; padding: 10px 24px; background: transparent; border: 2px solid #3fa9ff; color: #fff; animation: none; box-shadow: none; }
   #intro .versusBtn:hover { background: rgba(63,169,255,.2); }
   /* 判決ボタンは、ふたりで対戦のときだけ（ひとりは3ラウンドで自動） */
-  body.versus #verdictBtn { display: inline-block !important; }
   #intro .how { font-size: .8rem; color: var(--muted); max-width: 30em; }
   #intro button { font-size: 1.4rem; padding: 16px 40px; background: linear-gradient(90deg, var(--pink), var(--purple)); animation: pulse .8s infinite alternate; }
   /* お題えらび（舞台の上に重ねる） */
@@ -247,7 +246,7 @@
   button.mini:not(:disabled):hover { color: #fff; border-color: var(--pink); }
   #status { font-size: .8rem; }
   /* ひとりのときは天秤と別の点数を出さない（上の点数バーにまとめる） */
-  body.solo #balance, body.solo #score { display: none; }
+  body.solo #balance, body.solo #score, body.versus #balance, body.versus #score { display: none; }
   body.solo #feverClock { left: auto; right: 14px; top: 12px; font-size: 1rem; }
   /* ひとりで挑戦の点数 */
   #soloScore { display: none; position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 4; gap: 10px; align-items: baseline; background: rgba(0,0,0,.7); padding: 4px 14px; border: 2px solid var(--gold); }
@@ -419,6 +418,9 @@
   @media (max-width: 560px) {
     #soloScore { gap: 6px; padding: 2px 10px; font-size: .78rem; }
     #soloScore small { display: none; }
+    body.versus #soloScore { flex-wrap: wrap; justify-content: center; width: max-content; max-width: 62%; gap: 0 6px; }
+    body.versus #soloScore .me, body.versus #soloScore .rival { font-size: 1rem; }
+    body.versus #soloScore small { display: block; flex-basis: 100%; text-align: center; margin: 0; }
   }
 </style>
 </head>
@@ -456,7 +458,7 @@
       <div class="rivalCard"><img src="img/lawyerD.png" alt=""><div><b class="display">ライバル コン太</b><span id="rivalLine">はじめての対決！</span></div></div>
       <div id="badgeShelf"></div>
       <button id="solo" class="big display"><span>🎤 ひとりで挑戦</span></button>
-      <button id="open" class="versusBtn display"><span>🆚 ふたりで対戦（けんかの裁判）</span></button>
+      <button id="open" class="versusBtn display"><span>🆚 ふたりで対戦（3ラウンド勝負）</span></button>
     </div>
     <div id="topics"></div>
     <div id="flash"></div>
@@ -471,12 +473,13 @@
   <div class="controls small">
     <button id="evidenceBtn" class="mini" disabled>📷 証拠品</button>
     <button id="pauseBtn" class="mini" disabled title="一時停止" aria-label="一時停止"><span>⏸</span></button>
+    <button id="music" class="mini" aria-pressed="true" hidden>BGM オン</button>
     <button id="close" class="mini" disabled title="閉廷" aria-label="閉廷">✕</button>
     <button id="verdictBtn" class="mini" disabled style="display:none"><span>⚖️ 判決へ</span></button>
     <input id="pass" type="password">
   </div>
   <div id="cam"><video id="video" autoplay playsinline muted></video><br><button id="submitEv"><span>この証拠品を突きつける</span></button> <button id="cancelEv" class="sub"><span>やめる</span></button></div>
-  <div id="status"></div>
+  <div id="status" role="status"></div>
   <div id="evidence"></div>
   <!-- 会話の記録はコードが使うので残す（画面には出さない 10/21） -->
   <pre id="log" style="display:none"></pre>
