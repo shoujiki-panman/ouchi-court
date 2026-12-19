@@ -5,6 +5,7 @@ import { sfx } from "./sfx.js";
 import { activate, track } from "./activated-audio.js";
 import { PUNISHMENTS } from "./punishments.js";
 import { addressedParty, selfNamedParty } from "./names.js";
+import { Duel, duelHost, needsHelp, possibleName } from "./duel.js";
 
 const BAILIFF = `あなたは家庭の法廷「おうち裁判」の書記官タヌ吉です。きょうだいや家族の小さなけんかを、テレビのゲームショーのようにテンション高く、楽しく進行します。相手は5〜10歳の子どもと、その親。
 登場するのは: 原告と被告（子ども）、調査官ホー（フクロウの探偵。investigate で呼ぶ。調べものと再現イラストの係）、原告側の弁護人ポン子、被告側の弁護人コン太（どちらもあなたが声色を変えて演じる。必ず「弁護人ポン子です」「弁護人コン太です」と名乗ってから話す）、証人（見ていた親など）、そして判決を出す裁判長タヌキと3人の判事（別の係。call_judge で呼ぶ）。
@@ -265,10 +266,10 @@ function flyStatement(text) {
   const t = text.trim();
   if (t.length < 4) return;
   lastStatement = t;
-  pickName(t);
+  if (!duel) pickName(t);
   heat(8);
   react("statement");
-  lawyersCheck(t);
+  if (!duel) lawyersCheck(t); // ふたりで対戦は duel.js が採点する
   const el = document.createElement("div");
   el.className = "fly display";
   el.style.top = `${18 + Math.random() * 38}%`;
@@ -285,9 +286,10 @@ async function ronpa(statement = lastStatement, el) {
   ronpaBoost = true;
   ronpaArmed = true;
   heat(25);
-  score(100, "論破");
+  if (!duel) score(100, "論破");
   react("ronpa");
   await shout("論破！");
+  if (duel) return; // 3ラウンドの順番を止めないよう、演出だけ出す
   live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: `（だれかが「${statement}」という発言に「論破！」と言いました。どこがおかしいと思ったのか、論破した人に名前と理由を聞いてください）` }] }], turnComplete: true } });
   note("論破", statement);
 }
@@ -378,6 +380,8 @@ async function openCourt(resume = false) {
   layoutSeats(mode);
   if (!resume) {
     STEPS = mode === "solo" ? SOLO_STEPS : VERSUS_STEPS;
+    clearTimeout(duelTimer);
+    duel = mode === "versus" ? new Duel() : null;
     stepNow = -1;
     step("open");
   }
@@ -412,8 +416,12 @@ async function openCourt(resume = false) {
     clearInterval(soloClock);
     $("result").classList.remove("on");
     STEPS = mode === "solo" ? SOLO_STEPS : VERSUS_STEPS;
-    $("soloScore").style.display = mode === "solo" ? "flex" : "none";
-    if (mode === "solo") showSoloScore();
+    $("soloScore").style.display = "flex";
+    if (duel) {
+      parties.splice(0, parties.length, "原告", "被告");
+      lastCalled = -1;
+      showDuelScore();
+    } else showSoloScore();
     $("balP").textContent = mode === "solo" ? `あなた（${side}）` : "原告";
     $("balD").textContent = mode === "solo" ? "コン太（反対側）" : "被告";
     balanceVal = 0;
@@ -459,7 +467,7 @@ async function openCourt(resume = false) {
       model,
       setup: {
         generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } } },
-        systemInstruction: { parts: [{ text: `${mode === "solo" ? SOLO(topic, side, rivalInfo) : BAILIFF}\n\n${MC_STYLE}` }] },
+        systemInstruction: { parts: [{ text: `${mode === "solo" ? SOLO(topic, side, rivalInfo) : duelHost}\n\n${MC_STYLE}` }] },
         tools: [{ functionDeclarations: [CALL_JUDGE, INVESTIGATE] }],
         inputAudioTranscription: {},
         outputAudioTranscription: {},
@@ -468,7 +476,7 @@ async function openCourt(resume = false) {
       on: {
         ready: async () => {
           if (stale()) return;
-          const restart = resume && record.length ? `接続が切れたので再開します。これまでの法廷記録:\n${record.map((r) => `${r.who}: ${r.text}`).join("\n").slice(-3000)}\n続きから進めてください（開廷の宣言はしない）。${judged ? "判決はもう出ています。" : ""}` : "開廷してください。";
+          const restart = resume && record.length ? `接続が切れたので再開します。これまでの法廷記録:\n${record.map((r) => `${r.who}: ${r.text}`).join("\n").slice(-3000)}\n続きから進めてください（開廷の宣言はしない）。${duel && !duel.done ? `いまはラウンド${duel.round}、次は${duelName(duel.next)}さん。` : ""}${judged ? "判決はもう出ています。" : ""}` : "開廷してください。";
           live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: restart }] }], turnComplete: true } });
           try {
             const stop = await startMic((b64, lvl) => {
@@ -509,7 +517,7 @@ async function openCourt(resume = false) {
           else if (/異議あり|いぎあり/.test(t)) {
             objectionCount++;
             heat(15);
-            score(50, "異議");
+            if (!duel) score(50, "異議");
             react("objection");
             shout("異議あり！");
           }
@@ -524,7 +532,7 @@ async function openCourt(resume = false) {
           if (/これにて閉廷|閉廷します|閉廷！/.test(speakingTurn + t)) adjourn();
           if (/議論タイム|言い返し|反論はある/.test(speakingTurn + t)) phase("debate");
           const said = speakingTurn + t;
-          confirmName(said);
+          if (!duel) confirmName(said);
           if (mode === "solo" && !arguing && /お題/.test(said)) step("topic");
           if (mode === "solo" && !arguing && /ラウンド1|どう思う/.test(said)) {
             arguing = true;
@@ -538,7 +546,9 @@ async function openCourt(resume = false) {
           if (/証拠/.test(said) && stepNow >= 3) step("evidence");
           if (/最後に|言っておきたい|言い残し/.test(said)) step("last");
           if (/証拠品タイム|証拠(品|になる|はある|を見せ)/.test(speakingTurn + t)) phase("evidence");
-          if (heardTurn) {
+          // 書記官が話し始めたあとに遅れて届いた文字起こしの切れ端は、次の人の1手に数えない
+          if (heardTurn && !(duel && speakingTurn)) {
+            duelPlay(heardTurn);
             flyStatement(heardTurn);
             heardTurn = "";
           }
@@ -567,6 +577,7 @@ async function openCourt(resume = false) {
         interrupted: () => {
           if (stale()) return;
           turn++;
+          if (duel) speakingTurn = ""; // 割り込んだ発言は、次の1手として数える
           beat?.loud(false);
           speaker.stop();
           talk(false);
@@ -576,6 +587,11 @@ async function openCourt(resume = false) {
           dbg.tc++;
           turnWaiters.splice(0).forEach((r) => r());
           if (speaker) speaker.rate = 1; // 次の番は書記官の声から
+          if (duel && heardTurn && !speakingTurn) {
+            duelPlay(heardTurn);
+            flyStatement(heardTurn);
+            heardTurn = "";
+          } else if (duel && heardTurn.trim().length <= 6) heardTurn = "";
           speakingTurn = "";
 
           const finished = ++turn;
@@ -664,6 +680,11 @@ async function judge(call) {
     reply(call, "まだ試合中。判決は画面が始めるので待つ。今のラウンドの採点の知らせを待ってから進める。");
     return;
   }
+  if (duel && !judged) {
+    duelPlay(heardTurn);
+    heardTurn = "";
+    if (!duel.done) return reply(call, `まだラウンド${duel.round}。判決は3ラウンド終わったら画面が始める。${duelName(duel.next)}さんに${duel.label}を一言で聞いて。`);
+  }
   if (judged) {
     if (call.id) reply(call, "判決はもう出ている。くり返さず、罰や仲直りを確かめて閉廷する。");
     return;
@@ -678,13 +699,13 @@ async function judge(call) {
   beat?.stop();
   const drum = sfx.drumroll(speaker.ctx, 12);
   try {
-    const names = mode === "solo" ? [parties[0] ?? "プレイヤー", "コン太"] : parties.length === 2 ? [...parties] : [call.args?.plaintiff, call.args?.defendant].filter(Boolean);
+    const names = mode === "solo" ? [parties[0] ?? "プレイヤー", "コン太"] : [duelName(0), duelName(1)];
     const soloNote = mode === "solo" ? `（ひとりで挑戦モード: お題「${topic?.motion}」。ポイント あなた${soloScore.player} - ${soloScore.rival}コン太（多い方を勝ちにする）。子ども=${parties[0] ?? "プレイヤー"}（${side}）vs 弁護人コン太（反対側）。子どもの理由の良さで判定する。勝ち負けは子ども名か「コン太」で）\n` : "";
-    const lean = balanceVal < -20 ? `${parties[0]}さん寄り` : balanceVal > 20 ? `${parties[1]}さん寄り` : "五分五分";
-    const text = `${soloNote}原告: ${parties[0]} / 被告: ${parties[1]} / 法廷の天秤: ${lean}（${balanceVal}）\n${call.args?.summary ?? ""}\n\n${record.map((r) => `${r.who}: ${r.text}`).join("\n")}`.slice(-6000);
-    // ひとりで挑戦は、点数で勝ち負けを決めて判事に伝える
-    const soloWinner = mode !== "solo" ? undefined : soloScore.player > soloScore.rival ? names[0] : soloScore.player < soloScore.rival ? "コン太" : "draw";
-    const v = await api("/api/verdict", { record: text, names, evidence: evidence.map((e) => e.label), winner: soloWinner, points: `${soloScore.player}対${soloScore.rival}` });
+    const text = `${soloNote}原告: ${names[0]} / 被告: ${names[1]}\n${call.args?.summary ?? ""}\n\n${record.map((r) => `${r.who}: ${r.text}`).join("\n")}`.slice(-6000);
+    // どちらの遊び方も、点数で勝ち負けを決めて判事に伝える
+    const soloWinner = duel ? (duel.result < 0 ? "draw" : names[duel.result]) : soloScore.player > soloScore.rival ? names[0] : soloScore.player < soloScore.rival ? "コン太" : "draw";
+    let v = await api("/api/verdict", { record: text, names, evidence: evidence.map((e) => e.label), winner: soloWinner, points: duel ? duel.totals.join("対") : `${soloScore.player}対${soloScore.rival}` });
+    if (duel) v = duelVerdict(v, names);
     let soloResult = null, penaltyImg = null;
     if (mode === "solo") {
       clearInterval(soloClock);
@@ -997,6 +1018,67 @@ function endTurn() {
   $("feverClock").textContent = "";
   $("turnBtn").style.display = "none";
   live?.send({ realtimeInput: { activityEnd: {} } });
+}
+
+// ふたりで対戦の3ラウンド勝負（採点は duel.js）。1ラウンド＝原告と被告が1回ずつ、6手で判決へ
+let duel = null, duelTimer;
+const duelName = (i) => (parties[0] === parties[1] ? ["原告", "被告"][i] : parties[i]);
+function showDuelScore() {
+  const [a, b] = duel.totals;
+  $("soloScore").innerHTML = `<span class="me">${esc(duelName(0))} ${a}</span><span class="vs">-</span><span class="rival">${b} ${esc(duelName(1))}</span><small>${duel.done ? "試合終了" : `ラウンド ${duel.round}/3｜${duel.label}`}</small>`;
+}
+// 本人の名乗り → 書記官が呼びかけた人 → 次の番の人
+function duelSide(text) {
+  const self = selfNamedParty(text, parties);
+  return self >= 0 ? self : lastCalled >= 0 ? lastCalled : duel.next;
+}
+// 発言がひと区切りついたときに1手として数える。名前だけ・言いかけ・番ちがいは数えない
+function duelPlay(text) {
+  if (!duel || duel.done || judged || !text) return;
+  const i = duelSide(text);
+  const name = possibleName(text);
+  if (name && parties[i] === ["原告", "被告"][i] && name !== parties[1 - i]) {
+    parties[i] = name;
+    showParties();
+    showDuelScore();
+  }
+  if (needsHelp(text)) return;
+  const photo = evidence.find((e) => e.dataUrl && !e.used && e.side === i);
+  const play = duel.submit(i, text, parties[i], !!photo);
+  if (!play) return;
+  if (photo && play.tags.some(([t]) => t === "証拠")) photo.used = true;
+  lastCalled = -1; // 次の人が名前で呼ばれなくても、順番で席を決める
+  showDuelScore();
+  const why = play.repeat ? "同じ理由は0点" : play.skip ? "パス" : play.tags.map(([t]) => t).join("・");
+  const points = why ? `${duelName(i)}　${why}${play.amount ? ` +${play.amount}` : ""}` : `${duelName(i)}　理由を足すと得点！`;
+  if (duel.done) {
+    banner(points);
+    finishDuel();
+  } else banner(duel.plays.length === 2 ? "ラウンド2！ ツッコミ合戦" : duel.plays.length === 4 ? "最終ラウンド！ 得点2倍" : points);
+}
+// 6手そろったら、書記官の声が終わるのを待って画面が判決を始める
+function finishDuel() {
+  clearTimeout(duelTimer);
+  const gen = courtGen;
+  const check = () => {
+    if (gen !== courtGen || userClosed || judged || judging || !duel?.done) return;
+    if (paused || speaker?.busy) return void (duelTimer = setTimeout(check, 150));
+    judge({ name: "call_judge", args: {} });
+  };
+  duelTimer = setTimeout(check, 700);
+}
+// 判決の表示：勝ち負けは合計点、3つの枠はラウンドごとの点
+function duelVerdict(v, names) {
+  const winner = duel.result < 0 ? "draw" : names[duel.result];
+  return {
+    ...v,
+    stamp: winner === "draw" ? "引き分け" : `${winner}の勝ち`,
+    who: winner === "draw" ? "二人" : names[1 - duel.result],
+    panel: [1, 2, 3].map((round) => {
+      const [a, b] = [0, 1].map((i) => duel.plays.find((p) => p.round === round && p.side === i)?.amount ?? 0);
+      return { title: round === 3 ? "最終ラウンド ×2" : `ラウンド${round}`, vote: a === b ? "draw" : names[a > b ? 0 : 1], reason: `${a} 対 ${b}` };
+    }),
+  };
 }
 
 // ひとりで挑戦の勝ち負け：議論タイムの発言ごとに判事が採点し、先に3ポイントで勝ち
@@ -1367,7 +1449,7 @@ function banner(text) {
 let shownPhase = "";
 function phase(kind) {
   // ひとりで挑戦では出さない（書記官が反論を言い直すと「議論タイム！ 異議あり・論破のチャンス！」が出てしまう 10/22）
-  if (mode === "solo" || shownPhase === kind) return;
+  if (mode === "solo" || duel || shownPhase === kind) return;
   shownPhase = kind;
   const text = { debate: "議論タイム！ 異議あり・論破のチャンス！", evidence: "証拠品タイム！ 証拠を突きつけろ！" }[kind];
   $("banner").textContent = text;
@@ -1611,18 +1693,20 @@ function earnShareBadge() {
 async function voteTime(panel) {
   evt("vote", panel.map((p) => p.vote).join("/"));
   $("reels").innerHTML = panel.map((p, i) => `<div class="reel spin" id="reel${i}"><small>${esc(p.title)}</small><div class="val display">？？？</div><div class="why"></div></div>`).join("");
+  const tie = duel ? "互角" : "和解";
+  $("vote").querySelector("h2, .display").textContent = duel ? `${duel.totals.join(" 対 ")}` : "投票タイム";
   $("vote").classList.add("on");
   const names = [...new Set(panel.map((p) => p.vote))];
   const spinners = panel.map((_, i) => setInterval(() => {
     const el = document.querySelector(`#reel${i} .val`);
-    if (el) el.textContent = [...names, "和解"][Math.floor(Math.random() * (names.length + 1))].replace("draw", "和解");
+    if (el) el.textContent = [...names, tie][Math.floor(Math.random() * (names.length + 1))].replace("draw", tie);
   }, 90));
   await new Promise((r) => setTimeout(r, 800));
   for (const [i, p] of panel.entries()) {
     clearInterval(spinners[i]);
     const reel = $(`reel${i}`);
     reel.classList.remove("spin");
-    reel.querySelector(".val").textContent = p.vote === "draw" ? "和解" : `${p.vote}の勝ち`;
+    reel.querySelector(".val").textContent = p.vote === "draw" ? tie : duel ? p.vote : `${p.vote}の勝ち`;
     reel.querySelector(".why").textContent = p.reason;
     sfx.tick(speaker.ctx);
     await new Promise((r) => setTimeout(r, 450));
@@ -1700,6 +1784,7 @@ function showParties() {
 let lastCalled = -1; // 0=原告, 1=被告, -1=まだ呼ばれていない
 function childSeat(text = "") {
   if (mode === "solo") return "witness";
+  if (duel && !duel.done) return ["plaintiff", "defendant"][duelSide(text)];
   const self = selfNamedParty(text, parties);
   if (self >= 0) return self === 1 ? "defendant" : "plaintiff";
   if (lastCalled >= 0) return lastCalled === 1 ? "defendant" : "plaintiff";
@@ -1773,7 +1858,7 @@ function submitEvidence() {
   c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
   const dataUrl = c.toDataURL("image/jpeg", 0.8);
   const label = `証拠品${evidence.length + 1}`;
-  evidence.push({ label, dataUrl });
+  evidence.push({ label, dataUrl, side: duel ? duelSide("") : undefined });
   const card = document.createElement("div");
   card.className = "ev";
   card.innerHTML = `<img src="${dataUrl}" alt=""><div>${label}</div>`;
@@ -1916,8 +2001,9 @@ $("verdictBtn").onclick = () => {
 $("objection").onclick = () => {
   objectionCount++;
   heat(15);
-  score(50, "異議");
+  if (!duel) score(50, "異議");
   shout("異議あり！");
+  if (duel) return;
   live?.send({ clientContent: { turns: [{ role: "user", parts: [{ text: "異議あり！" }] }], turnComplete: true } });
 };
 $("evidenceBtn").onclick = showCamera;

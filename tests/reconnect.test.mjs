@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import {PUNISHMENTS} from "../public/punishments.js";
 import {addressedParty,selfNamedParty} from "../public/names.js";
+import {Duel,duelHost,needsHelp,possibleName} from "../public/duel.js";
 
 function fixture({failToken=false,delay=false}={}) {
   const ids=new Map(), sockets=[],audio=[],signals=[],listeners={},states=[];
@@ -17,9 +18,9 @@ function fixture({failToken=false,delay=false}={}) {
       addEventListener(k,f){listeners[k]=f}},URL,URLSearchParams,location:{search:"",hash:""},innerWidth:900,crypto:{randomUUID:()=>"id"},
     setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},requestAnimationFrame(){},
     localStorage:{getItem(){throw Error("blocked")},setItem(){throw Error("blocked")}},
-    PUNISHMENTS, addressedParty, selfNamedParty,
+    PUNISHMENTS, addressedParty, selfNamedParty, Duel, duelHost, needsHelp, possibleName,
     fetch:async path=>{if(failToken&&path==="/api/token")throw Error("offline");return {ok:true,json:async()=>({})}},
-    activate(){},Speaker:class{ctx={state:"running"};play(b){audio.push(b)}stop(){}level(){return 0}},
+    activate(){},Speaker:class{ctx={state:"running"};play(b){audio.push(b)}stop(){}level(){return 0}clip(){}},
     Live:class{
       constructor(o){sockets.push(this);this.on=o.on;this.sent=[]}
       close(){} send(m){this.sent.push(m)} audio(b){this.sent.push(b)}
@@ -34,7 +35,7 @@ function fixture({failToken=false,delay=false}={}) {
     sfx:{fanfare(){},bgm:()=>({stop(){},loud(){},pause(){},resume(){},level(){},faster(){}})},
   };
   const source=readFileSync(new URL("../public/app.js",import.meta.url),"utf8").replace(/^import .*$/gm,"");
-  vm.runInNewContext(source+"\nObject.assign(window,{openCourt,note,paused:()=>paused});",scene);
+  vm.runInNewContext(source+"\nObject.assign(window,{openCourt,note,paused:()=>paused,duel:()=>duel});",scene);
   return {get,sockets,states,audio,signals,scene,permit:()=>permit(),start:scene.window.openCourt};
 }
 test("connection failure leaves a visible retry and close option when storage is blocked",async()=>{
@@ -74,6 +75,7 @@ test("a mic permission result after disconnect releases the late stream",async()
 test("a slow court reading does not hold back the written verdict or lose the voice",async()=>{
   const {scene,get,audio,start}=fixture();
   await start();
+  for(let i=0;i<6;i++)scene.duelPlay("昨日は"+i+"回も呼んだ");
   const run=vm.runInNewContext("judge",scene);
   const answer="判決です。おやつは半分ずつ！";
   const events=[];
@@ -92,4 +94,51 @@ test("a slow court reading does not hold back the written verdict or lose the vo
   await hearing;
   assert.deepEqual(audio,["fictional"]);
   assert.ok(events.includes("motion"));
+});
+
+// ふたりで対戦は3ラウンド。タヌ吉のせりふと子どもの発言を、届く順に流す
+const talkTurn=(on,reply,heard)=>{on.said(reply);on.turnComplete();if(heard)on.heard(heard)};
+test("duo is a three-round match that ends by itself after six turns",async()=>{
+  const {scene,get,start,sockets}=fixture();
+  const timers=[];
+  scene.setTimeout=f=>{timers.push(f);return timers.length};
+  await start();
+  const on=sockets[0].on;await on.ready();
+  const score=()=>get("soloScore").innerHTML;
+  assert.match(score(),/ラウンド 1\/3/);
+  const judge=vm.runInNewContext("judge",scene);
+  talkTurn(on,"おうち裁判、開廷！ 原告さん、何があった？","アオです。昨日３回も呼んだよ");
+  // 早すぎる判決は受け付けない
+  on.said("３回も！？ 被告さん、どうだった？");
+  // 遅れて届いた切れ端は被告の発言にしない
+  on.heard("んだから");on.turnComplete();
+  assert.equal(scene.window.duel().plays.length,1);
+  let sent;scene.fetch=async(path,o)=>{if(path==="/api/verdict")sent=JSON.parse(o.body);return {ok:true,json:async()=>({speech:"判決！",panel:[]})}};
+  on.heard("モモです。絶対聞こえてない");
+  scene.Live.prototype.toolResponse=function(m){this.sent.push(m)};
+  await judge({id:"x",name:"call_judge",args:{}});
+  assert.equal(sent,undefined);
+  assert.match(JSON.stringify(sockets[0].sent.at(-1)),/まだラウンド2/);
+  assert.match(score(),/アオ 20/);assert.match(score(),/モモ/);
+  assert.match(score(),/ラウンド 2\/3/);
+  // 名前を呼ばれなくても順番で進む
+  talkTurn(on,"ツッコミ合戦！","でも昨日は返事したよね、返事が聞こえたのに");
+  talkTurn(on,"さあ返して！","パス");
+  talkTurn(on,"最後は２倍！","今朝は時計を見た");
+  assert.match(score(),/ラウンド 3\/3/);
+  talkTurn(on,"さあ決め手は？","ない");
+  on.said("決まったー！");on.turnComplete();
+  assert.equal(scene.window.duel().done,true);
+  assert.deepEqual(Array.from(scene.window.duel().plays,p=>p.side),[0,1,0,1,0,1]);
+  assert.match(score(),/試合終了/);
+  scene.sfx.drumroll=()=>({stop(){}});scene.sfx.cymbal=scene.sfx.gavel=()=>{};
+  let panel,stamped;
+  for(const fn of ["react","flash","motion","reply"])scene[fn]=()=>{};
+  scene.voteTime=p=>{panel=p};scene.stamp=t=>{stamped=t};
+  timers.findLast(f=>String(f).includes("duel?.done"))();
+  await new Promise(setImmediate);
+  assert.equal(sent.winner,"アオ");
+  assert.deepEqual(Array.from(sent.names),["アオ","モモ"]);
+  assert.equal(panel.length,3);
+  assert.equal(stamped,"アオの勝ち");
 });

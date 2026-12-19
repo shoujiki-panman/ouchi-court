@@ -30,8 +30,9 @@ Live: https://ouchi-court.panman.workers.dev/
 7. **Result card** — badges, a rival that levels up, and a challenge image ("I scored 12 — can you beat it?")
    that opens the same topic for a friend.
 
-There is also a two-player mode (plaintiff and defendant seats). There, code counts the three judges' votes
-(two or more for the same side wins; otherwise a draw).
+There is also a two-player mode (plaintiff and defendant seats). It is also a three-round match:
+each side speaks once per round, code scores each turn (`public/duel.js`), the last round counts double,
+and the higher total wins.
 
 ## Architecture
 
@@ -58,9 +59,8 @@ Browser (public/)                      Cloudflare Worker (src/worker.js)
   later verdicts look up precedents **by the names entered**. There is no per-family separation of precedents.
 - **Rival record**: kept per device. The browser makes a random ID; the worker stores only its SHA-256 hash
   as the key and only the win/loss/draw counts, level and last result (no topics, no statements).
-- **What code decides**: points from the LLM's judgments, the solo winner, vote counting, and the
-  kid-safety topic blocklist. What the LLMs decide: the per-statement judgments, rebuttals, judges' votes
-  in two-player mode, and all speech.
+- **What code decides**: points from the LLM's judgments, the scoring and winner in two-player mode, the solo winner, and the
+  kid-safety topic blocklist. What the LLMs decide: the per-statement judgments in solo mode, rebuttals, and all speech.
 - **Echo**: an Alexa custom skill prototype exists (`alexa-oyasumi`), but kids' long free-form speech was
   often misrecognized, so the web simulation became the main experience.
 
