@@ -5,7 +5,7 @@ import { sfx } from "./sfx.js";
 import { activate, track } from "./activated-audio.js";
 import { PUNISHMENTS } from "./punishments.js";
 import { addressedParty, selfNamedParty } from "./names.js";
-import { Duel, duelHost, needsHelp, possibleName } from "./duel.js";
+import { Duel, duelHost, needsHelp, possibleName, wantsTime } from "./duel.js";
 
 const BAILIFF = `あなたは家庭の法廷「おうち裁判」の書記官タヌ吉です。きょうだいや家族の小さなけんかを、テレビのゲームショーのようにテンション高く、楽しく進行します。相手は5〜10歳の子どもと、その親。
 登場するのは: 原告と被告（子ども）、調査官ホー（フクロウの探偵。investigate で呼ぶ。調べものと再現イラストの係）、原告側の弁護人ポン子、被告側の弁護人コン太（どちらもあなたが声色を変えて演じる。必ず「弁護人ポン子です」「弁護人コン太です」と名乗ってから話す）、証人（見ていた親など）、そして判決を出す裁判長タヌキと3人の判事（別の係。call_judge で呼ぶ）。
@@ -481,6 +481,7 @@ async function openCourt(resume = false) {
           try {
             const stop = await startMic((b64, lvl) => {
               if (stale() || judging || paused || npcTalking) return;
+              if (lvl > 0.08) voiceAt = performance.now();
               live.audio(b64);
             });
             if (stale()) return stop();
@@ -494,6 +495,9 @@ async function openCourt(resume = false) {
               else if ($("status").textContent.startsWith("マイク")) status("開廷中");
             };
             restoreAudio();
+            clearInterval(quietTimer);
+            resetQuiet();
+            quietTimer = setInterval(() => (stale() ? clearInterval(quietTimer) : quietCheck()), 500);
             status("開廷中：そのまま話しかけてください");
             stop.onchange(stop.state());
           } catch (e) {
@@ -526,6 +530,7 @@ async function openCourt(resume = false) {
           onStage(sid, t);
           note("証言台", t);
           heardTurn += t;
+          resetQuiet(duel && wantsTime(heardTurn) ? 15000 : 0); // 「待って」と言われたら長めに待つ
         },
         said: (t) => {
           if (stale()) return;
@@ -1055,6 +1060,51 @@ function duelPlay(text) {
     banner(points);
     finishDuel();
   } else banner(duel.plays.length === 2 ? "ラウンド2！ ツッコミ合戦" : duel.plays.length === 4 ? "最終ラウンド！ 得点2倍" : points);
+}
+// だまっていても裁判を止めない。だれも話していない時間を数えて、書記官に声をかけさせる。
+//  ふたりで対戦：1回目はヒント、2回目はパスにして次の人へ（6手で必ず判決まで進む）
+//  ひとりで挑戦：声かけだけ（終わりは3分の時計が決める）
+let quietFrom = 0, quietCount = 0, voiceAt = -Infinity, quietTimer;
+const QUIET = { duelHint: 6000, duelPass: 8000, solo: 12000, unanswered: 5000 };
+const cueClerk = (text) => live?.send({ clientContent: { turns: [{ role: "user", parts: [{ text: `（${text}）` }] }], turnComplete: true } });
+function resetQuiet(wait = 0) {
+  quietFrom = performance.now() + wait;
+  quietCount = 0;
+}
+function quietCheck(now = performance.now()) {
+  if (paused || judging || judged || adjourned || gameOver || npcTalking || camStream || speaker?.busy || duel?.done) {
+    quietFrom = Math.max(quietFrom, now);
+    return;
+  }
+  const quiet = now - quietFrom;
+  // 文字起こしより先に声が届くので、声がしている間は待つ。雑音で止まり続けないよう上限をつける
+  if (now - voiceAt < 1200 && quiet < 15000) return;
+  if (duel && heardTurn) {
+    // 話し終えたのに書記官が返事をしない
+    if (quiet < QUIET.unanswered) return;
+    const said = heardTurn;
+    heardTurn = "";
+    duelPlay(said);
+    flyStatement(said);
+    resetQuiet();
+    if (!duel.done) cueClerk(`いまはラウンド${duel.round}。${duelName(duel.next)}さんに${duel.label}を一言で聞いて`);
+    return;
+  }
+  if (quiet < (duel ? (quietCount ? QUIET.duelPass : QUIET.duelHint) : QUIET.solo)) return;
+  quietFrom = now;
+  if (!duel) {
+    quietCount++;
+    cueClerk(arguing ? "子どもがだまっています。考えるヒントを1つだけ短く言って、もう一度聞いてください" : "返事がありません。待たずに次の段取りへ進めてください");
+  } else if (!quietCount) {
+    quietCount = 1;
+    cueClerk(`${duelName(duel.next)}さんが考え中。答えは作らず、ヒントを一つだけ言ってもう一度振って。ヒント案: ${duel.tip(duel.next)}`);
+  } else {
+    const skipped = duelName(duel.next);
+    quietCount = 0;
+    lastCalled = -1;
+    duelPlay("パス");
+    if (!duel.done) cueClerk(`${skipped}さんはパス。責めずに一言で流して、ラウンド${duel.round}、${duelName(duel.next)}さんに${duel.label}を一言で聞いて`);
+  }
 }
 // 6手そろったら、書記官の声が終わるのを待って画面が判決を始める
 function finishDuel() {
@@ -1848,6 +1898,7 @@ async function showCamera() {
 }
 function hideCamera() {
   camStream?.getTracks().forEach((t) => t.stop());
+  camStream = null;
   $("cam").style.display = "none";
 }
 function submitEvidence() {

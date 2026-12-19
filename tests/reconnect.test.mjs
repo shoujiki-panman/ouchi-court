@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import {PUNISHMENTS} from "../public/punishments.js";
 import {addressedParty,selfNamedParty} from "../public/names.js";
-import {Duel,duelHost,needsHelp,possibleName} from "../public/duel.js";
+import {Duel,duelHost,needsHelp,possibleName,wantsTime} from "../public/duel.js";
 
 function fixture({failToken=false,delay=false}={}) {
   const ids=new Map(), sockets=[],audio=[],signals=[],listeners={},states=[];
@@ -14,11 +14,11 @@ function fixture({failToken=false,delay=false}={}) {
     classList:{contains(){return false},toggle(){},add(){},remove(){}}});
   const get=id=>{if(!ids.has(id))ids.set(id,el());return ids.get(id)};
   const scene={
-    window:{},document:{body:el(),createElement:el,getElementById:get,querySelectorAll:()=>[],querySelector:()=>null,
+    window:{},performance,document:{body:el(),createElement:el,getElementById:get,querySelectorAll:()=>[],querySelector:()=>null,
       addEventListener(k,f){listeners[k]=f}},URL,URLSearchParams,location:{search:"",hash:""},innerWidth:900,crypto:{randomUUID:()=>"id"},
     setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},requestAnimationFrame(){},
     localStorage:{getItem(){throw Error("blocked")},setItem(){throw Error("blocked")}},
-    PUNISHMENTS, addressedParty, selfNamedParty, Duel, duelHost, needsHelp, possibleName,
+    PUNISHMENTS, addressedParty, selfNamedParty, Duel, duelHost, needsHelp, possibleName, wantsTime,
     fetch:async path=>{if(failToken&&path==="/api/token")throw Error("offline");return {ok:true,json:async()=>({})}},
     activate(){},Speaker:class{ctx={state:"running"};play(b){audio.push(b)}stop(){}level(){return 0}clip(){}},
     Live:class{
@@ -35,7 +35,7 @@ function fixture({failToken=false,delay=false}={}) {
     sfx:{fanfare(){},bgm:()=>({stop(){},loud(){},pause(){},resume(){},level(){},faster(){}})},
   };
   const source=readFileSync(new URL("../public/app.js",import.meta.url),"utf8").replace(/^import .*$/gm,"");
-  vm.runInNewContext(source+"\nObject.assign(window,{openCourt,note,paused:()=>paused,duel:()=>duel});",scene);
+  vm.runInNewContext(source+"\nObject.assign(window,{openCourt,note,paused:()=>paused,duel:()=>duel,quiet:t=>quietCheck(performance.now()+t),quietNow:resetQuiet});",scene);
   return {get,sockets,states,audio,signals,scene,permit:()=>permit(),start:scene.window.openCourt};
 }
 test("connection failure leaves a visible retry and close option when storage is blocked",async()=>{
@@ -141,4 +141,54 @@ test("duo is a three-round match that ends by itself after six turns",async()=>{
   assert.deepEqual(Array.from(sent.names),["アオ","モモ"]);
   assert.equal(panel.length,3);
   assert.equal(stamped,"アオの勝ち");
+});
+
+test("a silent duo still reaches the verdict: hint first, then pass",async()=>{
+  const {scene,start,sockets}=fixture();
+  await start();await sockets[0].on.ready();
+  const sent=sockets[0].sent, d=()=>scene.window.duel();
+  const after=ms=>{scene.window.quiet(ms)};
+  const base=sent.length;
+  after(3000);assert.equal(sent.length,base);
+  let t=0;
+  for(let turn=0;turn<6;turn++){
+    after(t+=6100);assert.equal(d().plays.length,turn);
+    assert.match(JSON.stringify(sent.at(-1)),/ヒント/);
+    after(t+=8100);assert.equal(d().plays.length,turn+1);
+    if(turn<5)assert.match(JSON.stringify(sent.at(-1)),/パス/);
+  }
+  assert.equal(d().done,true);
+  const end=sent.length;after(t+60000);assert.equal(sent.length,end);
+});
+test("silence help waits while someone is speaking, paused, or asked for time",async()=>{
+  const {scene,get,start,sockets,states}=fixture();
+  await start();await sockets[0].on.ready();
+  const sent=sockets[0].sent;
+  const cues=()=>sent.filter(m=>m?.clientContent).length, before=cues();
+  sockets[0].on.heard("ちょっと待って");
+  scene.window.quiet(12000);assert.equal(cues(),before);
+  get("pauseBtn").onclick();
+  const paused=cues();
+  scene.window.quiet(90000);assert.equal(cues(),paused);
+  assert.equal(scene.window.duel().plays.length,0);
+});
+test("a spoken turn with no clerk reply is counted and moved on",async()=>{
+  const {scene,start,sockets}=fixture();
+  await start();await sockets[0].on.ready();
+  sockets[0].on.heard("アオです。昨日３回も呼んだよ");
+  scene.window.quiet(5100);
+  assert.equal(scene.window.duel().plays.length,1);
+  assert.match(JSON.stringify(sockets[0].sent.at(-1)),/被告さん/);
+});
+
+test("silence help resumes after the evidence camera closes",async()=>{
+  const {scene,start,sockets}=fixture();
+  await start();await sockets[0].on.ready();
+  vm.runInNewContext("camStream={getTracks:()=>[]}",scene);
+  const n=sockets[0].sent.length;
+  scene.window.quiet(0);scene.window.quiet(0);
+  assert.equal(sockets[0].sent.length,n);
+  vm.runInNewContext("hideCamera()",scene);
+  scene.window.quiet(6100);
+  assert.equal(sockets[0].sent.length,n+1);
 });
