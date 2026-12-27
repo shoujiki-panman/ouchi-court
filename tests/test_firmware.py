@@ -33,13 +33,13 @@ class Firmware(unittest.TestCase):
         self.assertEqual(self.state()["armed"], "1")
 
     def test_nothing_moves_or_shows_until_the_head_is_touched(self):
-        self.send("left", "n5")
+        self.send("left", "n5-0")
         s = self.state()
         self.assertEqual((s["armed"], s["kind"], s["x"], s["torque"]), ("0", "-", "0", "0"))
 
     def test_every_display_arrives_and_expires(self):
         self.arm()
-        for show, want in {"n5": "n50", "n15": "n150", "s80-50": "s8050", "s990-120": "s990120", "r11": "r110", "w2": "w20", "q": "q00", "t": "t00"}.items():
+        for show, want in {"n5-1": "n51", "n15-2": "n152", "s80-50": "s8050", "s990-120": "s990120", "r11-1": "r111", "w2": "w20", "q": "q00", "i": "i00", "t": "t00"}.items():
             self.send("left", show, .4)
             s = self.state()
             self.assertEqual(s["kind"] + s["a"] + s["b"], want)
@@ -52,7 +52,7 @@ class Firmware(unittest.TestCase):
         self.arm()
         seq = self.gaze.seq
         for i in range(30):
-            msg = (seq + (i % 2)).to_bytes(8, "big") + show_packet("n3")
+            msg = (seq + (i % 2)).to_bytes(8, "big") + show_packet("n3-0")
             self.gaze.sock.send(msg + self.gaze.sign(msg))
             time.sleep(.05)
         self.assertEqual((self.state()["armed"], self.state()["torque"]), ("0", "0"))

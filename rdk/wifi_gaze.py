@@ -7,10 +7,10 @@ import struct
 import threading
 import time
 
-SHOWS=re.compile(r"n(?:[1-9]|1[0-5])|s\d{1,3}-\d{1,3}|r(?:\d|1[01])|w[012]|q|t")
+SHOWS=re.compile(r"n(?:[1-9]|1[0-5])-[012]|s\d{1,3}-\d{1,3}|r(?:\d|1[01])-[012]|w[012]|[qit]")
 
 def show_packet(show):
-    """n5=count, s80-50=points, r6=roulette stopping at 6, w0=winner, q=quiet, t=talking."""
+    """n5-0=count for the plaintiff, s80-50=points, r6-1=roulette stopping at 6, w0=winner, q=quiet, i=judge, t=talking."""
     if not SHOWS.fullmatch(show):
         raise ValueError(show)
     a,_,b=show[1:].partition("-")

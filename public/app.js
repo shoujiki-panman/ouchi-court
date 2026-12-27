@@ -4,7 +4,7 @@ import { takePairing, Floor, connectEyes, DIRECTIONS } from "./court-eyes.js";
 import { Live, Speaker, startMic } from "./live.js";
 import { Duel, duelHost, isReply, needsHelp, possibleName, wantsTime } from "./duel.js";
 import { Order, PACE, Pace } from "./pace.js";
-import { ROBOT_RULES, RobotFace, SPIN_MS, drawRobotFace, points as pointsShow, spokenPenalty, spokenVerdict } from "./robot.js";
+import { ROBOT_RULES, RobotFace, SPIN_MS, drawRobotFace, loadRobotArt, points as pointsShow, spokenPenalty, spokenVerdict } from "./robot.js";
 import { GptLive } from "./gpt-live.js";
 import { VOICES, PACE_RULES, WAIT_RULES, isLocal, pickVoice, saveVoice, silenceMs, wantsRedo } from "./voice-mode.js";
 import { sfx } from "./sfx.js";
@@ -427,7 +427,6 @@ function cue(name) {
 function robotLook(look, data) {
   if (!duel) return look;
   if (robotFacing !== null) look = DIRECTIONS[robotFacing] ?? "center"; // 判決と罰ゲームは、画面が向きを決める
-  robotSide = look;
   const face = $("stage").dataset.cue && data?.expressions && { face: ["order", "pass", "hurry"].includes(robotCue.cue) ? "wow" : "smile" };
   const next = data?.cues && robotCues.shift(); // 続けて出た合図も、1つずつ順に送る
   const show = robotOnly && data?.shows && robotFace.at(performance.now(), robotTalking());
@@ -438,7 +437,7 @@ function robotLook(look, data) {
 let robotPick = false;
 try { robotPick = isLocal(location) && (localStorage.getItem("court-robot") === "1" || new URLSearchParams(location.search).has("robot")); } catch {}
 // ロボット版（画面なし）。Mac には、大人用に「顔に出ているもの」の控えだけを映す
-let robotOnly = false, robotFacing = null, robotSide = "center", roundBreak = false, localTalk = false, robotTimer;
+let robotOnly = false, robotFacing = null, roundBreak = false, localTalk = false, robotTimer;
 const robotFace = new RobotFace();
 const robotTalking = () => localTalk || !!speaker?.busy;
 const robotShow = (show, hold) => robotOnly && robotFace.put(show, performance.now(), hold);
@@ -450,15 +449,14 @@ function openRobot() {
   clearInterval(robotTimer);
   $("robotPanel").hidden = !robotOnly;
   if (!robotOnly) return;
+  loadRobotArt();
   const g = $("robotFace").getContext("2d");
   let last, since = 0;
   robotTimer = setInterval(() => {
     const now = performance.now(), show = robotFace.at(now, robotTalking());
     if (show !== last) [last, since] = [show, now];
     $("robotFace").dataset.show = show ?? "";
-    if (!eyeKey && !duel.done) robotSide = DIRECTIONS[now < orderUntil ? 1 - duel.next : duel.next];
-    if (robotFacing !== null) robotSide = DIRECTIONS[robotFacing] ?? "center";
-    drawRobotFace(g, show, robotSide, now - since);
+    drawRobotFace(g, show, now - since);
     $("robotNote").textContent = duel.done ? `試合終了　${duelName(0)} ${duel.totals[0]} - ${duel.totals[1]} ${duelName(1)}` : `ラウンド${duel.round}　${duelName(duel.next)}さんの番　${duel.totals.join(" - ")}`;
   }, 60);
 }
@@ -1044,7 +1042,8 @@ async function robotVerdict(v, names, drum) {
   if (p) {
     evt("penalty", p.text);
     robotFacing = duel.result < 0 ? -1 : 1 - duel.result; // 罰ゲームをする子を向く
-    robotShow(`r${Math.max(0, PUNISHMENTS.findIndex((x) => x.id === p.id))}`);
+    const loser = duel.result < 0 ? 2 : 1 - duel.result;
+    robotShow(`r${Math.max(0, PUNISHMENTS.findIndex((x) => x.id === p.id))}-${loser}`);
     for (let t = 0, gap = 45; t < SPIN_MS; t += gap, gap *= 1.08) {
       sfx.tick(speaker.ctx);
       await wait(gap);
@@ -1053,7 +1052,7 @@ async function robotVerdict(v, names, drum) {
     await sayAs(voices[1], penalty, 4000);
     cue(p.id === "robot" ? "dance" : "round");
     for (let n = p.seconds; n > 0 && !userClosed; n--) {
-      robotShow(`n${n}`);
+      robotShow(`n${n}-${loser}`);
       sfx.tick(speaker.ctx);
       await wait(1000);
     }
@@ -1255,7 +1254,7 @@ function showCount(n) {
   const el = $("paceCount"), text = n ? String(n) : "";
   if ((el.textContent || "") === text) return;
   el.textContent = text;
-  if (n) robotShow(`n${n}`, 1300);
+  if (n) robotShow(`n${n}-${duel.next}`, 1300);
   else if (robotFace.show?.startsWith("n")) robotShow(null);
   if (!n) return;
   cue("hurry"); // 1秒ごとに、コツ、コツ

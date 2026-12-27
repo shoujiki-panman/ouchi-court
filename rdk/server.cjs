@@ -45,7 +45,7 @@ function serve(req,res) {
   res.setHeader("X-Frame-Options","DENY");
   const api = req.method==="POST" && /^\/api\/[a-z-]+$/.test(route)
     && req.headers.origin==="http://"+host;
-  const asset = req.method==="GET" && /^\/(img|crowd|voice|bgm)\/[\w.-]+\.(png|jpg|mp3)$/.test(route);
+  const asset = req.method==="GET" && /^\/(img|img\/robot|crowd|voice|bgm)\/[\w.-]+\.(png|jpg|mp3)$/.test(route);
   const page = req.method==="GET" && (route==="/" || /^\/[\w.-]+\.(html|js|css)$/.test(route));
   if (asset || page) {
     let file = path.join(root,route==="/"? "index.html":route.slice(1));

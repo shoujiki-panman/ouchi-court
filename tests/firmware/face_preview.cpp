@@ -22,18 +22,22 @@ int main(int argc, char** argv) {
     }
     fclose(f);
   };
-  save("01-face", {}, 0, 0, 0);
-  save("02-talk", {'t'}, -1, 0, 130);
-  save("03-count", {'n', 5}, 0, 0, 0);
-  save("04-last", {'n', 1}, 0, 0, 0);
-  save("05-long", {'n', 15}, 0, 0, 0);
-  save("06-score", {'s', 80, 50}, 0, 0, 0);
-  save("07-score-max", {'s', 990, 120}, 0, 0, 0);
-  save("08-quiet", {'q'}, 1, 0, 0);
-  save("09-win", {'w', 0}, 0, 0, 0);
-  save("10-draw", {'w', 2}, 0, 0, 0);
-  save("11-spin", {'r', 6}, 0, 0, 600);
-  save("12-stop", {'r', 6}, 0, 0, 9000);
+  save("01-judge", {'i'}, 0, 0, 0);
+  save("02-talk", {'t'}, 0, 0, 0);
+  save("03-count-p", {'n', 3, 0}, 0, 0, 0);
+  save("04-count-k", {'n', 5, 1}, 0, 0, 0);
+  save("05-long", {'n', 15, 0}, 0, 0, 0);
+  save("06-both", {'n', 10, 2}, 0, 0, 0);
+  save("07-score", {'s', 80, 50}, 0, 0, 0);
+  save("08-score-max", {'s', 120, 0}, 0, 0, 0);
+  save("09-quiet", {'q'}, 0, 0, 0);
+  save("10-win-p", {'w', 0}, 0, 0, 0);
+  save("11-win-k", {'w', 1}, 0, 0, 0);
+  save("12-draw", {'w', 2}, 0, 0, 0);
+  save("13-spin-p", {'r', 6, 0}, 0, 0, 600);
+  save("14-spin-k", {'r', 6, 1}, 0, 0, 9000);
+  save("15-spin-both", {'r', 6, 2}, 0, 0, 9000);
+  save("16-eyes", {}, 0, 0, 0);
   for (uint32_t t = 0, last = 99; t < 6000; t += 5) {
     bool done;
     const uint32_t i = rouletteAt(t, 6, &done);

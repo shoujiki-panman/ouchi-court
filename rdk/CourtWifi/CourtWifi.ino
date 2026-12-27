@@ -25,14 +25,14 @@ uint32_t showStart=0,lastShow=0,lastFrame=0;
 M5Canvas canvas;
 bool buffered=false;
 
-void paint(int side){
+void paint(int side,bool fresh=true){
   auto& lcd=M5StackChan.Display();
   if(armed){
     // Drawn off-screen first, so the roulette and the talking mouth do not flicker.
     if(buffered){
-      drawFace(canvas,show,side,expression,millis()-showStart);
+      drawFace(canvas,show,side,expression,millis()-showStart,fresh);
       canvas.pushSprite(&lcd,0,0);
-    }else drawFace(lcd,show,side,expression,millis()-showStart);
+    }else drawFace(lcd,show,side,expression,millis()-showStart,fresh);
     lcd.fillCircle(lcd.width()-9,9,4,TFT_GREEN);
     return;
   }
@@ -88,9 +88,11 @@ void receiveGaze(){
     next.b=data[12]<<8|data[13];
     lastShow=millis();
     if(next!=show){
+      // Between listening and talking only the mouth changes.
+      bool fresh=!(isJudge(show.kind) && isJudge(next.kind));
       show=next;
       showStart=lastShow;
-      paint(target);
+      paint(target,fresh);
     }
     return;
   }
@@ -101,7 +103,7 @@ void receiveGaze(){
     lastFace=millis();
     if(expression!=data[8]){
       expression=data[8];
-      paint(target);
+      if(!show.kind)paint(target);
     }
     return;
   }
@@ -112,7 +114,7 @@ void receiveGaze(){
   if(armed && side!=target){
     target=side;
     M5StackChan.Motion.moveX(-side*160,180);
-    paint(side);
+    if(!show.kind)paint(side);
   }
   data[8]=armed?1:0;
   if(!tagPacket(data,9,tag))return;
@@ -149,7 +151,7 @@ void loop(){
   if(armed && uint32_t(now-heartbeat)>1200)disarm();
   if(armed && expression && uint32_t(now-lastFace)>550){
     expression=0;
-    paint(target);
+    if(!show.kind)paint(target);
   }
   if(armed && show.kind && uint32_t(now-lastShow)>650){
     show=Show();
@@ -158,7 +160,7 @@ void loop(){
   // Only these two move by themselves. Everything else is drawn when it changes.
   if(armed && (show.kind=='t' || (show.kind=='r' && uint32_t(now-showStart)<6000)) && uint32_t(now-lastFrame)>60){
     lastFrame=now;
-    paint(target);
+    paint(target,false);
   }
   if(!online && WiFi.status()==WL_CONNECTED && udp.begin(48765)){
     online=true;

@@ -66,7 +66,7 @@ CUES = ("hint", "hurry", "order", "pass", "round", "verdict", "dance")
 
 
 # Same grammar as wifi_gaze.show_packet, checked before anything reaches the robot.
-SHOWS = re.compile(r"n(?:[1-9]|1[0-5])|s\d{1,3}-\d{1,3}|r(?:\d|1[01])|w[012]|q|t")
+SHOWS = re.compile(r"n(?:[1-9]|1[0-5])-[012]|s\d{1,3}-\d{1,3}|r(?:\d|1[01])-[012]|w[012]|[qit]")
 
 
 class CueRelay:

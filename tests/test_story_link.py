@@ -89,9 +89,9 @@ class StoryLink(unittest.TestCase):
                 self.assertEqual(moves,["order","hurry"])
                 self.assertEqual(calls[-3:],[("left",None),("left",None),("right",None)])
                 # Displays reach only a robot that can draw them, and the game may name the side itself.
-                self.assertFalse(json.loads(post({"look":"left","show":"n5","led":True})[1])["shows"])
+                self.assertFalse(json.loads(post({"look":"left","show":"n5-0","led":True})[1])["shows"])
                 self.assertEqual(calls[-1],("left",None))
-                for bad in ("n0","n16","s1","s1000-1","r12","w3","x","n5\n",5):
+                for bad in ("n5","n0-0","n16-1","n5-3","s1","s1000-1","r12-0","r6","w3","x","n5-0\n",5):
                     self.assertEqual(post({"look":"left","show":bad})[0],400)
                 self.assertEqual(post({"look":"left","led":1})[0],400)
             finally:

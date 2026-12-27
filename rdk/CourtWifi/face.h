@@ -1,21 +1,20 @@
-// 顔の画面（320×240）。本体の機能を使わないので、パソコンでも同じ絵を描いて確かめられる（tests/face_preview.cpp）
+// 顔の画面（320×240）。本体の機能を使わないので、パソコンでも同じ絵を描いて確かめられる（tests/firmware/run.sh）
+// 置き場所を変えるときは、Mac の控え public/robot.js の drawRobotFace も同じにする
 #pragma once
 #include <stdint.h>
-#include <stdio.h>
+#include "art.h"
 
-// ゲームから届く「いま顔に出すもの」。届かなくなったら、ふつうの顔に戻る
-//   'n' 数字(a)  's' 点数(a=原告 b=被告)  'r' 罰ゲームのルーレット(a=止まる番号)
-//   'w' 勝ち(a: 0=原告 1=被告 2=引き分け)  'q' 静粛に  't' 話している口  0 ふつうの顔
+// ゲームから届く「いま顔に出すもの」。届かなくなったら、ふつうの目の顔に戻る。side: 0=原告 1=被告 2=ふたり
+//   'i' 裁判長タヌキ  't' 話している裁判長  'q' 静粛に  'n' 数字(a) と side(b)
+//   's' 点数(a=原告 b=被告)  'r' 罰ゲームのルーレット(a=止まる番号) と side(b)  'w' 勝ち(a=side)
 struct Show {
   uint8_t kind = 0;
   uint16_t a = 0, b = 0;
   bool operator!=(const Show& o) const { return kind != o.kind || a != o.a || b != o.b; }
 };
+inline bool isJudge(uint8_t kind) { return kind == 'i' || kind == 't'; }
 
-// public/punishments.js と同じ順番（tests/robot-face.test.mjs で確かめる）
-static const char* const PENALTIES[] = {"変顔", "ゾウのまね", "ほめる", "ロボット", "オペラ", "早口言葉",
-                                        "おしりで名前", "ずっと笑顔", "ハグ", "タヌキ", "ポーズ", "なかよし"};
-static const int PENALTY_COUNT = sizeof(PENALTIES) / sizeof(PENALTIES[0]);
+static const int PENALTY_COUNT = sizeof(ART_CARD) / sizeof(ART_CARD[0]);
 
 // ルーレット：約3秒でだんだん遅くなり、stop で止まる。t は始まってからのミリ秒
 inline int rouletteAt(uint32_t t, int stop, bool* done) {
@@ -29,16 +28,6 @@ inline int rouletteAt(uint32_t t, int stop, bool* done) {
   }
   *done = i == steps;
   return (stop + i) % PENALTY_COUNT;
-}
-
-template <class G>
-void words(G& g, const char* text, int y, float size, uint16_t color) {
-  g.setTextDatum(textdatum_t::middle_center);
-  g.setFont(&fonts::lgfxJapanGothicP_40);
-  g.setTextSize(size);
-  while (g.textWidth(text) > g.width() - 16 && size > .5f) g.setTextSize(size -= .1f);
-  g.setTextColor(color);
-  for (int bold = 0; bold < 3; bold++) g.drawString(text, g.width() / 2 - 1 + bold, y);
 }
 
 template <class G>
@@ -59,65 +48,45 @@ void eyes(G& g, int y, int side, uint8_t expression) {
   }
 }
 
-// t は、この表示が始まってからのミリ秒
 template <class G>
-void drawFace(G& g, const Show& show, int side, uint8_t expression, uint32_t t) {
-  const int x = g.width() / 2, y = g.height() / 2;
-  const uint16_t pink = 0xFA6F, blue = 0x3D9F, gold = 0xFEA6;
-  g.fillScreen(show.kind == 'q' ? 0xB8E3 : TFT_BLACK);
-  if (show.kind == 'n') {
-    char text[6];
-    snprintf(text, sizeof text, "%u", (unsigned)show.a);
-    g.setFont(&fonts::DejaVu72);
-    g.setTextDatum(textdatum_t::middle_center);
-    g.setTextSize(2.4f);
-    g.setTextColor(show.a <= 3 ? 0xFB2C : TFT_WHITE);
-    for (int bold = -4; bold <= 4; bold++) g.drawString(text, x + bold, y + 8);
-    return;
+void png(G& g, const Art& art, int x, int y, float scale = 1) {
+  g.drawPng(art.data, art.size, x, y, 0, 0, 0, 0, scale, scale);
+}
+
+// 数字を、cx を中心に並べる
+template <class G>
+void digits(G& g, const Art* set, int value, int cx, int y, int step, float scale = 1) {
+  int n = 1;
+  for (int v = value; v >= 10; v /= 10) n++;
+  for (int i = n - 1; i >= 0; i--, value /= 10) png(g, set[value % 10], cx - step * n / 2 + step * i, y, scale);
+}
+
+// t は、この表示が始まってからのミリ秒。fresh でないときは、動く所（口・ルーレットの札）だけを描く
+template <class G>
+void drawFace(G& g, const Show& show, int side, uint8_t expression, uint32_t t, bool fresh = true) {
+  const int who = show.b < 3 ? show.b : 2;
+  if (fresh && show.kind) {
+    const Art& back = show.kind == 'n' ? ART_COUNT[who] : show.kind == 's' ? ART_SCORE : show.kind == 'r' ? ART_SPIN[who]
+                    : show.kind == 'w' ? ART_WIN[show.a < 3 ? show.a : 2] : show.kind == 'q' ? ART_QUIET : ART_IDLE;
+    g.drawJpg(back.data, back.size, 0, 0);
   }
-  if (show.kind == 's') {
-    const uint16_t points[] = {show.a, show.b};
-    const char* const who[] = {"原告", "被告"};
-    for (int i = 0; i < 2; i++) {
-      const int row = 66 + i * 108;
-      g.fillRoundRect(8, row - 48, g.width() - 16, 96, 14, i ? blue : pink);
-      g.setFont(&fonts::lgfxJapanGothicP_40);
-      g.setTextSize(1);
-      g.setTextColor(TFT_WHITE);
-      g.setTextDatum(textdatum_t::middle_left);
-      for (int bold = 0; bold < 3; bold++) g.drawString(who[i], 26 + bold, row);
-      char text[6];
-      snprintf(text, sizeof text, "%u", (unsigned)points[i]);
-      g.setFont(&fonts::DejaVu72);
-      g.setTextSize(1);
-      g.setTextDatum(textdatum_t::middle_right);
-      for (int bold = 0; bold < 5; bold++) g.drawString(text, g.width() - 28 + bold, row + 4);
-    }
-    return;
-  }
-  if (show.kind == 'r') {
+  if (isJudge(show.kind)) {
+    png(g, ART_MOUTH[show.kind == 't' && t / 130 % 2 == 0], 132, 174);
+  } else if (show.kind == 'n') {
+    if (show.a < 10) digits(g, ART_BIG, show.a, 242, 14, 136);
+    else digits(g, ART_BIG, show.a, 236, 56, 76, .62f);
+  } else if (show.kind == 's') {
+    digits(g, ART_SMALL, show.a, 72, 156, 42);
+    digits(g, ART_SMALL, show.b, 246, 156, 42);
+  } else if (show.kind == 'r') {
     bool done;
-    const int i = rouletteAt(t, show.a % PENALTY_COUNT, &done);
-    words(g, "罰ゲーム", 42, 1, gold);
-    g.fillRoundRect(8, 78, g.width() - 16, 112, 16, done ? gold : (uint16_t)0x2104);
-    words(g, PENALTIES[i], 134, 2, done ? TFT_BLACK : TFT_WHITE);
-    return;
+    png(g, ART_CARD[rouletteAt(t, show.a % PENALTY_COUNT, &done)], 8, 148);
   }
-  if (show.kind == 'w') {
-    eyes(g, 62, 0, 'S');
-    words(g, show.a == 0 ? "原告の勝ち！" : show.a == 1 ? "被告の勝ち！" : "引き分け！", 168, 1.4f, show.a == 0 ? pink : show.a == 1 ? blue : gold);
-    return;
-  }
-  if (show.kind == 'q') {
-    eyes(g, 74, side, 'W');
-    words(g, "静粛に！", 176, 1.8f, TFT_WHITE);
-    return;
-  }
+  if (show.kind) return;
+  const int x = g.width() / 2, y = g.height() / 2;
+  g.fillScreen(TFT_BLACK);
   eyes(g, y - 13, side, expression);
-  if (show.kind == 't') {
-    // 話している間は、口をぱくぱくさせる
-    g.fillEllipse(x, y + 38, 17, t / 130 % 2 ? 13 : 4, TFT_WHITE);
-  } else if (expression == 'W') {
+  if (expression == 'W') {
     g.fillCircle(x, y + 42, 14, TFT_WHITE);
     g.fillCircle(x, y + 42, 9, TFT_BLACK);
   } else {

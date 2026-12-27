@@ -1,5 +1,5 @@
 // ロボット版（画面なし）：スタックちゃんの顔に何を出すかと、声だけで進めるための決まり。
-// 顔の絵そのものは rdk/CourtWifi/face.h が本体で描く。drawRobotFace は、Mac で同じものを見るための控え。
+// 絵は tools/robot-art.cjs がゲームのキャラクターから書き出す。本体は rdk/CourtWifi/face.h、Mac の控えは drawRobotFace が、同じ絵を並べる。
 export const ROBOT_RULES = `声だけの進行（ほかの決まりより優先する）:
 - 画面はない。「見て」「画面」「ボタン」「カメラに見せて」と言わない。
 - 次に話す人は、必ず名前で呼ぶ。
@@ -17,7 +17,7 @@ export class RobotFace {
   // 数字・点数などが出ていないときは、話している間だけ口を動かす
   at(now, talking) {
     if (this.show && now >= this.until) this.show = null;
-    return this.show ?? (talking ? "t" : null);
+    return this.show ?? (talking ? "t" : "i");
   }
 }
 
@@ -32,59 +32,31 @@ export function spokenVerdict({ totals, result, names, speech }) {
 export const spokenPenalty = (who, p) =>
   `罰ゲームは、${who === "二人" ? "ふたりとも" : `${who}さん`}！ ${p.text.replace(/（.*?）/g, "")}！${p.seconds ? " よーい、スタート！" : ""}`;
 
-const NAMES = ["変顔", "ゾウのまね", "ほめる", "ロボット", "オペラ", "早口言葉", "おしりで名前", "ずっと笑顔", "ハグ", "タヌキ", "ポーズ", "なかよし"];
 export const SPIN_MS = 3300; // face.h の rouletteAt が止まるまで
-export function drawRobotFace(g, show, look, t) {
-  const kind = show?.[0], [a, b] = (show?.slice(1) ?? "").split("-").map(Number), side = { left: -1, right: 1 }[look] ?? 0;
-  const text = (s, x, y, size, color, align = "center") => {
-    g.fillStyle = color;
-    g.textAlign = align;
-    g.textBaseline = "middle";
-    g.font = `700 ${size}px sans-serif`;
-    g.fillText(s, x, y, 304);
+const CARDS = 12, art = new Map();
+const picture = (name) => {
+  if (!art.has(name)) art.set(name, Object.assign(new Image(), { src: `img/robot/${name}` }));
+  return art.get(name);
+};
+// 使う絵を先に読んでおく
+export function loadRobotArt() {
+  ["idle", "score", "quiet", ...[0, 1, 2].flatMap((i) => [`count${i}`, `win${i}`, `spin${i}`])].forEach((n) => picture(`${n}.jpg`));
+  ["mouth0", "mouth1", ...Array.from({ length: 10 }, (_, i) => [`big${i}`, `small${i}`]).flat(), ...Array.from({ length: CARDS }, (_, i) => `card${i}`)].forEach((n) => picture(`${n}.png`));
+}
+// face.h の drawFace と同じ置き方
+export function drawRobotFace(g, show, t) {
+  const kind = show[0], [a, b] = show.slice(1).split("-").map(Number);
+  const put = (name, x, y, scale = 1) => {
+    const im = picture(name);
+    if (im.complete && im.naturalWidth) g.drawImage(im, x, y, im.naturalWidth * scale, im.naturalHeight * scale);
   };
-  const eyes = (y, r) => [-1, 1].forEach((s) => {
-    const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-    if (!r) {
-      g.strokeStyle = "#fff"; g.lineWidth = 6; g.beginPath();
-      g.moveTo(160 + s * 58 - 19, y + 6); g.lineTo(160 + s * 58, y - 10); g.lineTo(160 + s * 58 + 19, y + 6); g.stroke();
-      return dot(160 + s * 78, y + 31, 7, "#ff52c5");
-    }
-    dot(160 + s * 58, y, r, "#fff");
-    dot(160 + s * 58 + side * 11, y, 15, "#000");
-    dot(160 + s * 58 + side * 11 + 4, y - 5, 4, "#fff");
-  });
-  g.fillStyle = kind === "q" ? "#bd1c18" : "#000";
-  g.fillRect(0, 0, 320, 240);
-  if (kind === "n") return text(String(a), 160, 128, 190, a <= 3 ? "#ff6563" : "#fff");
+  const digits = (set, value, cx, y, step, scale) => [...String(value)].forEach((d, i, all) => put(`${set}${d}.png`, cx - (step * all.length) / 2 + step * i, y, scale));
+  put(`${{ n: `count${b}`, s: "score", r: `spin${b}`, w: `win${a}`, q: "quiet" }[kind] ?? "idle"}.jpg`, 0, 0);
+  if (kind === "t") put(`mouth${1 - (Math.floor(t / 130) % 2)}.png`, 132, 174);
+  if (kind === "n") a < 10 ? digits("big", a, 242, 14, 136, 1) : digits("big", a, 236, 56, 76, 0.62);
   if (kind === "s") {
-    [["原告", a, "#ff4d7b"], ["被告", b, "#39b2ff"]].forEach(([who, n, color], i) => {
-      const y = 66 + i * 108;
-      g.fillStyle = color;
-      g.fillRect(8, y - 48, 304, 96);
-      text(who, 26, y, 38, "#fff", "left");
-      text(String(n), 296, y, 70, "#fff", "right");
-    });
-    return;
+    digits("small", a, 72, 156, 42, 1);
+    digits("small", b, 246, 156, 42, 1);
   }
-  if (kind === "r") {
-    const done = t >= SPIN_MS;
-    text("罰ゲーム", 160, 42, 38, "#ffd631");
-    g.fillStyle = done ? "#ffd631" : "#222";
-    g.fillRect(8, 78, 304, 112);
-    return text(NAMES[done ? a : (a + Math.floor(t / 110)) % 12], 160, 134, 54, done ? "#000" : "#fff");
-  }
-  if (kind === "w") {
-    eyes(62, 0);
-    return text(["原告の勝ち！", "被告の勝ち！", "引き分け！"][a], 160, 168, 46, ["#ff4d7b", "#39b2ff", "#ffd631"][a]);
-  }
-  if (kind === "q") {
-    eyes(74, 34);
-    return text("静粛に！", 160, 176, 64, "#fff");
-  }
-  eyes(107, 28);
-  g.fillStyle = "#fff";
-  g.beginPath();
-  g.ellipse(160, 158, 17, kind === "t" ? (Math.floor(t / 130) % 2 ? 13 : 4) : 2, 0, 0, 7);
-  g.fill();
+  if (kind === "r") put(`card${t >= SPIN_MS ? a : (a + Math.floor(t / 110)) % CARDS}.png`, 8, 148);
 }
