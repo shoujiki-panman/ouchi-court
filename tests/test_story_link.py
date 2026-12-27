@@ -8,7 +8,7 @@ import time
 import unittest
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
-from rdk.court_eyes import handler
+from rdk.court_eyes import CueRelay, handler
 from rdk.wifi_gaze import WifiGaze
 
 
@@ -46,7 +46,7 @@ class StoryLink(unittest.TestCase):
                 robot.recvfrom(100)
 
     def test_only_valid_requests_pass_and_missing_camera_keeps_gaze_centered(self):
-        calls = []
+        calls, moves = [], []
         class FakeRobot:
             status = "wifi-on"
             expressions = True
@@ -59,7 +59,7 @@ class StoryLink(unittest.TestCase):
                 return dict(fresh=dict(face=False,body=True),hands=self.hands,mouths=["unknown"]*2)
         camera = Camera()
         origin = "http://127.0.0.1:8899"
-        with ThreadingHTTPServer(("127.0.0.1", 0), handler(origin,"abc",camera,FakeRobot())) as server:
+        with ThreadingHTTPServer(("127.0.0.1", 0), handler(origin,"abc",camera,FakeRobot(),CueRelay(moves.append))) as server:
             thread = threading.Thread(target=server.serve_forever,daemon=True)
             thread.start()
             def post(body, key="abc"):
@@ -80,6 +80,14 @@ class StoryLink(unittest.TestCase):
                 self.assertEqual(post({"look":"right","face":"smile"})[0],200)
                 self.assertEqual(post({"look":"center"})[0],200)
                 self.assertEqual(calls,[("center","wow"),("right","smile"),("center",None)])
+                # Game cues: turned toward whoever the game names, each passed on once.
+                for bad in ({"cue":"jump","n":1},{"cue":"order"},{"n":1},{"cue":"order","n":True},{"cue":"order","n":0}):
+                    self.assertEqual(post({"look":"left",**bad})[0],400)
+                self.assertTrue(json.loads(post({"look":"left","cue":"order","n":1})[1])["cues"])
+                post({"look":"left","cue":"order","n":1})
+                post({"look":"right","cue":"hurry","n":2})
+                self.assertEqual(moves,["order","hurry"])
+                self.assertEqual(calls[-3:],[("left",None),("left",None),("right",None)])
             finally:
                 server.shutdown()
                 thread.join()

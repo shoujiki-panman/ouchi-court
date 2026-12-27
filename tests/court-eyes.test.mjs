@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import * as voiceMode from "../public/voice-mode.js";
+import * as duelMode from "../public/duel.js";
+import * as paceMode from "../public/pace.js";
 import {Floor, DIRECTIONS, takePairing} from "../public/court-eyes.js";
 
 const signal = (left="still",right="still",hands=[0,0]) =>
@@ -88,7 +90,7 @@ test("real game callbacks stop queued audio, discard late handoff, keep the firs
     append(){},remove(){},removeAttribute(){},querySelector:()=>({})});
   const get=id=>{if(!dom.has(id))dom.set(id,el());return dom.get(id)};
   const scope={
-    ...voiceMode,GptLive:class{},Floor,DIRECTIONS,takePairing,URLSearchParams,URL,innerWidth:800,history:{replaceState(){}},
+    ...voiceMode,...duelMode,...paceMode,GptLive:class{},Floor,DIRECTIONS,takePairing,URLSearchParams,URL,innerWidth:800,history:{replaceState(){}},
     location:{search:"",hash:"#court-eyes="+"a".repeat(32)},performance:{now:()=>clock},
     window:{},document:{getElementById:get,createElement:el,querySelectorAll:()=>[],querySelector:()=>null,body:el()},
     setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},requestAnimationFrame(){},
@@ -125,13 +127,12 @@ test("real game callbacks stop queued audio, discard late handoff, keep the firs
   liveOn.turnComplete();
   clock=4200;
   capture(signal("still","still",[1,0]));
-  assert.notEqual(get("shout").textContent,"そこ、ヘン！");
-  liveOn.said("議論タイム、スタート！");
-  capture(signal("still","still",[0,1]));
   assert.equal(get("shout").textContent,"そこ、ヘン！");
+  // 手を挙げても、順番は3ラウンドの進行のまま
+  const before=sent.length;
   liveOn.turnComplete(); clock+=700;
   capture(signal());
-  assert.match(JSON.stringify(sent.at(-1)),/被告さん/);
+  assert.equal(sent.length,before);
   scope.close();
   assert.equal(closed,1);
 });
@@ -142,7 +143,7 @@ test("solo round ignores gestures and respects explicit name corrections",async(
     append(){},remove(){},removeAttribute(){},querySelector:()=>({})});
   const get=id=>{if(!dom.has(id))dom.set(id,el());return dom.get(id)};
   const scope={
-    ...voiceMode,GptLive:class{},Floor,DIRECTIONS,takePairing,URLSearchParams,URL,innerWidth:800,history:{replaceState(){}},
+    ...voiceMode,...duelMode,...paceMode,GptLive:class{},Floor,DIRECTIONS,takePairing,URLSearchParams,URL,innerWidth:800,history:{replaceState(){}},
     location:{search:"",hash:"#court-eyes="+"a".repeat(32)},performance:{now:()=>clock},
     window:{},document:{getElementById:get,createElement:el,querySelectorAll:()=>[],querySelector:()=>null,body:el()},
     setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},requestAnimationFrame(){},
@@ -208,11 +209,11 @@ test("a deliberate hand directs gaze briefly with no face stream",()=>{
 
 test("the catchphrase works across transcripts, once, only during live debate",()=>{
   const js=readFileSync(new URL("../public/app.js",import.meta.url),"utf8");
-  const scope={mode:"versus",STEPS:[["open"],["debate"]],stepNow:0,npcTalking:false,
+  const scope={mode:"versus",duel:null,npcTalking:false,
     judging:false,paused:false,judged:false,userClosed:false};
   const api=vm.runInNewContext(js.slice(js.indexOf("function hasCall("),js.indexOf("function showCall("))+";({hasCall,canCall})",scope);
   assert.equal(api.canCall(),false);
-  scope.stepNow=1;
+  scope.duel={done:false};
   assert.ok(api.canCall());
   const chunks=["そ","こ、","ヘ","ン！","コン太、","そこ変だよ"];
   let heard="",count=0;
@@ -226,5 +227,6 @@ test("the catchphrase works across transcripts, once, only during live debate",(
   for(const k of ["paused","judged","judging","userClosed","npcTalking"]){
     scope[k]=true; assert.equal(api.canCall(),false);scope[k]=false;
   }
+  scope.duel.done=true;assert.equal(api.canCall(),false);scope.duel.done=false;
   scope.mode="solo";assert.equal(api.canCall(),false);
 });

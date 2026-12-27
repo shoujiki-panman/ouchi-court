@@ -63,6 +63,21 @@ const until = async (fn, ms = 8000) => { for (const end = Date.now() + ms; Date.
   await new Promise((r) => server.listen(8899, "127.0.0.1", r));
 
   const page = await ctx.newPage();
+  // 子ども側のマイク。mic(音量) で、声が出ている・だまっているを作る
+  await page.addInitScript(() => {
+    const gains = (window.gains = []);
+    navigator.mediaDevices.getUserMedia = ((real) => async (want) => {
+      if (!want.audio) return real(want);
+      const ac = new AudioContext(), osc = ac.createOscillator(), out = ac.createMediaStreamDestination();
+      const gain = ac.createGain();
+      gain.gain.value = 0;
+      gains.push(gain);
+      osc.connect(gain).connect(out);
+      osc.start();
+      return out.stream;
+    })(navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices));
+  });
+  const mic = (v) => page.evaluate((v) => { for (const g of gains) g.gain.value = v; }, v);
   const errors = [], calls = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/api/*", async (r) => {
@@ -72,7 +87,15 @@ const until = async (fn, ms = 8000) => { for (const end = Date.now() + ms; Date.
     if (name === "/api/verdict") { await sleep(1500); return r.fulfill({ json: { speech: "判決を言い渡します。半分こにしなさい。", winner: "draw", stamp: "和解", who: "二人", panel: [], sentence: "握手" } }); }
     return r.fulfill({ status: 503, json: { error: "stubbed" } });
   });
-  await page.goto("http://127.0.0.1:8899/?debug");
+  // 偽の RDK X5（カメラの代わりに、口と手の状態を返す）
+  const eyes = { on: true, mouths: ["still", "still"], hands: [0, 0] }, robot = [];
+  await page.route("http://127.0.0.1:8765/eyes", (r) => {
+    if (!eyes.on) return r.abort();
+    const sent = r.request().postDataJSON();
+    if (JSON.stringify(sent) !== JSON.stringify(robot.at(-1))) robot.push(sent);
+    return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { fresh: { face: true, body: true }, mouths: eyes.mouths, hands: eyes.hands, faces: 2, tracks: ["1", "2"], output: "wifi-on", expressions: true, cues: true } });
+  });
+  await page.goto("http://127.0.0.1:8899/?debug#court-eyes=" + "a".repeat(32));
   check("手元の画面には、声の選択が出る", await page.locator("#voicePick").isVisible());
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await page.selectOption("#voicePick", "gpt");
@@ -83,9 +106,11 @@ const until = async (fn, ms = 8000) => { for (const end = Date.now() + ms; Date.
   check("接続して、マイクが始まる", await until(async () => /マイク ON/.test(await status()), 15000), await status());
   check("鍵はサーバーだけが使い、ブラウザの通信には出ない", auth === "Bearer sk-test-not-real" && !JSON.stringify(calls).includes("sk-test"));
   check("Gemini のトークンは取りに行かない", !calls.some((c) => c.name === "/api/token"));
-  check("待つ設定と、待ち方の決まりが届く", request?.session.speech_eagerness === "low" && request.session.instructions.includes("黙っているだけでは番を終わりにしない"));
+  check("待つ設定と、待ち方の決まりが届く", request?.session.speech_eagerness === "low" && request.session.instructions.includes("黙っている時間は画面が計っている") && request.session.instructions.includes("３本勝負"));
   check("開廷の一言を頼んである", request?.session.input[0].content[0].text === "開廷してください。");
-  check("子ども側の声が相手に届く", (await ai.evaluate(() => micPeak(2500))) > 0.01);
+  await mic(0.5);
+  check("子ども側の声が相手に届く", (await ai.evaluate(() => micPeak(1500))) > 0.01);
+  await mic(0);
 
   // 書記官が話す
   const state = () => page.evaluate(() => window.__court.state());
@@ -99,17 +124,88 @@ const until = async (fn, ms = 8000) => { for (const end = Date.now() + ms; Date.
   await sleep(1500);
   check("声が止まると、番の終わりが1回だけ伝わる", (await state()).tc === turns + 1 && !(await state()).busy, await state());
 
-  // 考えて黙っても、画面は何も急かさない
+  // 1手目：言いかけて、言い直して、言い終わる
+  const cues = () => robot.map((x) => x.cue).filter(Boolean);
+  const clerk = async (text, ms = 700) => { await tone(0.4); await said(text); await sleep(ms); await tone(0); await until(async () => !(await state()).busy); };
+  const told = (re) => until(async () => (await got()).find((e) => re.test(e.content ?? "")), 12000);
+  const count = () => page.locator("#paceCount").textContent();
+  check("RDK には、番の子の向きが届く", robot.at(-1)?.look === "left", robot.at(-1));
   await clear();
-  await heard("わたしのプリンを、えっと");
-  await sleep(6000);
-  check("6秒黙っても、催促も番の交代も送らない", (await got()).length === 0, await got());
   await heard("妹が食べた。言い直します");
-  const redo = await until(async () => (await got()).find((e) => e.type === "session.instructions.append"));
-  check("言い直しが、同じ人の話を聞く指示になる", /直前の発言は取り消し/.test(redo?.content ?? ""), redo);
+  const redo = await told(/直前の発言は取り消し/);
+  check("言い直しが、同じ人の話を聞く指示になる", !!redo, await got());
   check("取り消した発言は、記録に残らない", !/妹が食べた/.test(await page.locator("#log").textContent()), await page.locator("#log").textContent());
-  await heard("プリンは二人で分ける約束だった。");
-  check("言い直した発言は、記録に残る", await until(async () => /分ける約束/.test(await page.locator("#log").textContent())));
+  await heard("昨日プリンを2個買ったのに、朝には1個もなかった");
+  await clerk("2個も！？ 被告さん、どうだった？");
+  let s = await state();
+  check("1手目を採点して、被告の番になる", s.plays.length === 1 && s.totals[0] === 20 && s.next === 1, s);
+  check("RDK の向きも、被告に変わる", await until(() => robot.at(-1).look === "right"), robot.at(-1));
+
+  // だまる → ヒント → 数字 → 声が出たら数え直し → パス
+  await clear();
+  const t0 = Date.now();
+  const hint = await told(/考え中/);
+  const hintAt = Date.now() - t0;
+  check("だまって約6秒で、書記官がヒントを出す", !!hint && hintAt > 4500 && hintAt < 8500, hintAt);
+  check("ヒントは、答えではなく糸口", /ヒント案/.test(hint?.content ?? ""), hint);
+  await clerk("コン太です！ 最初に見たときは？");
+  check("ヒントのすぐあとは、まだ数字を出さない", (await count()) === "", await count());
+  check("終わりが近づくと、5 から数える", await until(async () => (await count()) === "5", 7000), await count());
+  await sleep(1300);
+  check("数字が減る", /^[34]$/.test(await count()), await count());
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace(".png", "-count.png") });
+  await mic(0.5);
+  await sleep(500);
+  check("口がふたりとも止まっているときの物音では、数え直さない", (await count()) !== "", await count());
+  eyes.mouths = ["still", "moving"];
+  check("声が出たら、数字が消えて数え直す", await until(async () => (await count()) === "" && (await state()).left > 6000, 1000), await state());
+  await mic(0);
+  eyes.mouths = ["still", "still"];
+  check("数え直しても、同じ人の番のまま", (await state()).plays.length === 1);
+  await clear();
+  check("それでもだまっていたら、明るくパス", !!(await told(/時間切れでパス。責めずに/)), await got());
+  s = await state();
+  check("パスは0点の1手で、ラウンド2へ", s.plays.length === 2 && s.plays[1].skip && s.next === 0, s);
+  await clerk("ドンマイ！ ツッコミ合戦！ 原告さん、どうぞ！");
+
+  // 「待って」
+  await heard("ちょっと待って");
+  await sleep(400);
+  check("「待って」で、15秒のびる", (await state()).left > 18000, (await state()).left);
+  await until(async () => /./.test(await status()));
+
+  // 相手の番に割り込む（口が動いて、声もしている）
+  const interrupt = async () => {
+    const before = cues().length;
+    eyes.mouths = ["still", "moving"];
+    await mic(0.5);
+    await until(() => cues().slice(before).includes("order"), 2500);
+    await mic(0);
+    eyes.mouths = ["still", "still"];
+    return cues().slice(before).includes("order");
+  };
+  await sleep(1600);
+  await clear();
+  check("相手の番に割り込むと、「静粛に！」", (await interrupt()) && /静粛に/.test(await page.locator("#shout").textContent()), robot.slice(-4));
+  check("ロボは割り込んだ子を向く", robot.some((x) => x.cue === "order" && x.look === "right"), robot.slice(-4));
+  check("書記官には黙って知らせ、番は変えない", !!(await told(/割り込んだ言葉には答えない/)) && (await state()).next === 0);
+  check("1回目は注意だけ（点は動かない）", (await state()).totals.join() === "20,0", (await state()).totals);
+  await sleep(4500);
+  check("2回目は、番の子に10点", (await interrupt()) && (await state()).totals.join() === "30,0", await state());
+  await sleep(2200);
+
+  // 残りの4手。早く判決を押しても、3ラウンド終わるまで始まらない
+  await clear();
+  await push({ type: "response.event", event: { type: "response.output_item.done", item: { type: "function_call", call_id: "early", name: "call_judge", arguments: "{}" } } });
+  await push({ type: "response.event", event: { type: "response.completed" } });
+  const early = await until(async () => (await got()).find((e) => e.item?.call_id === "early"));
+  check("書記官が早まっても、3ラウンド終わるまで判決は始まらない", /まだラウンド/.test(early?.item.output ?? "") && !calls.some((c) => c.name === "/api/verdict"));
+  await heard("冷蔵庫に名前を書いた紙を貼っていたから、わたしのだと分かる");
+  await clerk("名前つき！ 被告さん、崩せる？");
+  await heard("朝は暗かったので、紙が見えなかった");
+  await clerk("暗かった！ 最後は2倍！ 原告さん！");
+  s = await state();
+  check("4手でラウンド3", s.plays.length === 4 && /ラウンド 3\/3/.test(await page.locator("#soloScore").textContent()), s);
 
   // 一時停止
   await tone(0.4);
@@ -118,9 +214,14 @@ const until = async (fn, ms = 8000) => { for (const end = Date.now() + ms; Date.
   await sleep(700);
   check("一時停止中は、書記官の声も止まる", (await state()).sound < 0.03, await state());
   await tone(0);
+  await mic(0.5);
   check("一時停止中は、マイクの声を送らない", (await ai.evaluate(() => micPeak(2500))) < 0.005);
   await page.click("#pauseBtn");
+  await mic(0.5);
   check("再開すると、また届く", (await ai.evaluate(() => micPeak(2500))) > 0.01);
+
+  await mic(0);
+  await tone(0);
 
   // 証拠品の写真
   await clear();
@@ -138,11 +239,19 @@ const until = async (fn, ms = 8000) => { for (const end = Date.now() + ms; Date.
   const result = await until(async () => (await got()).find((e) => e.item?.type === "function_call_output"));
   check("調査官の呼び出しが動いて、結果を返す", result?.item.call_id === "c1" && (await got()).at(-1).type === "response.create", await got());
 
-  // 判決ボタン
+  // 最後の2手 → 画面が判決を始める
   await clear();
-  await page.click("#verdictBtn");
-  check("判決ボタンで、合議が直接始まる", await until(() => calls.some((c) => c.name === "/api/verdict")));
+  await heard("昨日の夜は1個残っていたのを見た");
+  await clerk("決め手！ 被告さん、最後！");
+  await heard("でも今朝ぼくが見たときは2個あった");
+  await clerk("出そろいました！");
+  s = await state();
+  check("6手そろうと、合議が自動で始まる", s.plays.length === 6 && await until(() => calls.some((c) => c.name === "/api/verdict")), s);
+  const winner = s.totals[0] === s.totals[1] ? "draw" : ["原告", "被告"][+(s.totals[1] > s.totals[0])];
+  const asked = calls.find((c) => c.name === "/api/verdict")?.body;
+  check("勝ち負けは、点数で決まる", JSON.stringify(asked).includes(s.totals.join("対")) && JSON.stringify(asked).includes(winner), asked);
   await sleep(500);
+  await mic(0.5);
   check("合議中は、マイクの声を送らない", (await ai.evaluate(() => micPeak(600))) < 0.005);
   await said("えーと判決は");
   await sleep(300);
@@ -150,6 +259,8 @@ const until = async (fn, ms = 8000) => { for (const end = Date.now() + ms; Date.
   const after = await until(async () => (await got()).find((e) => /これにて閉廷/.test(e.content ?? "")), 40000);
   check("判決のあと、締めの指示が届く", !!after, await status());
   check("判決は1回だけ", calls.filter((c) => c.name === "/api/verdict").length === 1);
+
+  check("ロボへの合図が、順番どおり1回ずつ届く", ["hint", "hurry", "pass", "round", "order", "verdict"].every((c) => cues().includes(c)) && cues().filter((c) => c === "order").length === 2, cues());
 
   // 相手が切れたら、再開できる
   await push({ type: "session.closed", reason: "expired" });

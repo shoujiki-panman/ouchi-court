@@ -61,7 +61,26 @@ class Gaze:
                 self.status = "fault"
 
 
-def handler(origin, key, vision, gaze):
+CUES = ("hint", "hurry", "order", "pass", "round", "verdict", "dance")
+
+
+class CueRelay:
+    """Pass each numbered game cue on once. The body decides how to move."""
+    def __init__(self, publish=None):
+        self.publish, self.last = publish, 0
+        self.lock = threading.Lock()
+
+    def send(self, name, number):
+        with self.lock:
+            if number == self.last:
+                return
+            self.last = number
+        if self.publish:
+            self.publish(name)
+
+
+def handler(origin, key, vision, gaze, relay=None):
+    relay = relay or CueRelay()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *unused):
             pass
@@ -94,18 +113,25 @@ def handler(origin, key, vision, gaze):
                 return self.respond(403)
             try:
                 n = int(self.headers.get("Content-Length", "0"))
-                if not 1 <= n <= 64:
+                if not 1 <= n <= 128:
                     return self.respond(400)
                 data = json.loads(self.rfile.read(n))
                 side = data["look"]
                 face = data.get("face")
-                if (set(data) - {"look","face"} or side not in ("center", "left", "right")
+                cue, number = data.get("cue"), data.get("n")
+                if (("cue" in data) != ("n" in data) or ("cue" in data and
+                        (cue not in CUES or type(number) is not int or not 0 < number < 2**31))):
+                    return self.respond(400)
+                if (set(data) - {"look","face","cue","n"} or side not in ("center", "left", "right")
                         or ("face" in data and face not in ("smile", "wow"))):
                     return self.respond(400)
             except (KeyError, TypeError, ValueError):
                 return self.respond(400)
             snapshot = vision.snapshot()
-            if not snapshot["fresh"]["face"] or all(v == "unknown" for v in snapshot["mouths"]):
+            if cue:
+                # The game itself knows whose turn it is, so the camera need not confirm it.
+                relay.send(cue, number)
+            elif not snapshot["fresh"]["face"] or all(v == "unknown" for v in snapshot["mouths"]):
                 seat={"left":0,"right":1}.get(side)
                 if seat is None or not snapshot["fresh"]["body"] or not snapshot["hands"][seat]:
                     side = "center"
@@ -114,7 +140,7 @@ def handler(origin, key, vision, gaze):
                 gaze.send(side, time.monotonic(), face)
             else:
                 gaze.send(side, time.monotonic())
-            self.respond(200, dict(snapshot, output=gaze.status, expressions=supports_faces))
+            self.respond(200, dict(snapshot, output=gaze.status, expressions=supports_faces, cues=True))
     return Handler
 
 
@@ -133,6 +159,7 @@ def main(wifi=None):
         parser.error("Specify one HTTPS or local development origin")
     import rclpy
     from ai_msgs.msg import PerceptionTargets
+    from std_msgs.msg import String
     from rclpy.qos import QoSProfile, ReliabilityPolicy
     port = None
     if args.usb:
@@ -148,6 +175,9 @@ def main(wifi=None):
     rclpy.init(args=[])
     node = rclpy.create_node("court_eyes")
     key = secrets.token_urlsafe(24)
+    # The chair subscribes here once its mechanism is decided.
+    cues = node.create_publisher(String, "/court/judge_cue", 10)
+    relay = CueRelay(lambda name: cues.publish(String(data=name)))
     qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
     previous = {"body":0, "face":0}
     def receive(kind, msg):
@@ -169,7 +199,7 @@ def main(wifi=None):
         print("ROS message Hz", rates, "output", gaze.status, flush=True)
     node.create_timer(5., report)
     try:
-        with ThreadingHTTPServer(("127.0.0.1",8765), handler(origin,key,vision,gaze)) as server:
+        with ThreadingHTTPServer(("127.0.0.1",8765), handler(origin,key,vision,gaze,relay)) as server:
             print(f"Private PC link: {origin}/#court-eyes={key}", flush=True)
             threading.Thread(target=server.serve_forever,daemon=True).start()
             try:
