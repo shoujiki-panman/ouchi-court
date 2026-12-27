@@ -31,7 +31,7 @@ cd ~/Developer/court-live && bash rdk/play.sh
 
 Mac で Node.js 22 以降を使用。公開アプリと同じ API に音声セッションの開始や判決などを依頼します。マイク音声はゲームの Gemini Live 接続に送られます。カメラの画像はこの連携では転送せず、既存の RDK 映像配信設定は変更しません。
 
-TROS Humble で /hobot_mono2d_body_detection と /hbmem_img の配信を先に開始してください。カメラは 960×544 を想定しています。SSH の登録済みホスト鍵は ~/Developer/rdk-keys/known_hosts を参照します。
+TROS Humble で /hobot_mono2d_body_detection と /hbmem_img の配信を先に開始してください。カメラは 960×544 を想定しています。**USB カメラを 640×480 で使うときは、起動コマンドの先頭に `RDK_CAMERA_WIDTH=640` を付けてください**（付けないと、左右の席の境目が右にずれます）。SSH の登録済みホスト鍵は ~/Developer/rdk-keys/known_hosts を参照します（`RDK_KNOWN_HOSTS` で変更できます）。
 
 ```sh
 RDK_HOST=user@board RDK_ALIAS=known-host-name bash rdk/start.sh

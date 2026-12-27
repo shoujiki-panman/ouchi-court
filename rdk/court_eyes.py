@@ -160,10 +160,13 @@ def handler(origin, key, vision, gaze, relay=None):
 def main(wifi=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://localhost:8787")
+    parser.add_argument("--width", type=int, default=960, help="camera image width; the seats split at half of it")
     parser.add_argument("--flip", action="store_true", help="plaintiff is on camera right")
     parser.add_argument("--usb", help="serial port of K151 running CourtGaze only")
     parser.add_argument("--invert", action="store_true", help="reverse the physical gaze")
     args = parser.parse_args()
+    if not 320 <= args.width <= 3840:
+        parser.error("Specify the camera image width in pixels")
     origin = args.origin.rstrip("/")
     url = urlsplit(origin)
     if not url.hostname or url.username or url.path or url.query or url.fragment or not (
@@ -181,7 +184,7 @@ def main(wifi=None):
             port = SerialOutput(args.usb)
         except (OSError,termios.error) as error:
             print("CourtGaze 接続失敗", error, flush=True)
-    vision = Vision(flip=args.flip)
+    vision = Vision(width=args.width, flip=args.flip)
     gaze = wifi or Gaze(port, args.invert)
     if args.usb and not port:
         gaze.status = "fault"

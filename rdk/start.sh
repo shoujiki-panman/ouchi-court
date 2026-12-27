@@ -5,6 +5,9 @@ command -v node >/dev/null || { echo 'Node.js が必要です'; exit 1; }
 : "${RDK_HOST:?RDK_HOST=user@board を指定してください}"
 : "${RDK_ALIAS:?RDK_ALIAS に登録済みのホスト名を指定してください}"
 port=${RDK_COURTGAZE:-off}
+# カメラ画像の横幅。左右の席は、この半分の位置で分ける（USB カメラを 640×480 で使うなら 640）
+width=${RDK_CAMERA_WIDTH:-960}
+[[ "$width" =~ ^[0-9]{3,4}$ ]] || { echo "RDK_CAMERA_WIDTH を確認してください"; exit 1; }
 if [[ "$port" == wifi ]]; then
  read -rp 'CourtGaze の画面の IP を入力 > ' robot
  read -rsp '画面の英数字16桁を入力（非表示） > ' code
@@ -26,7 +29,7 @@ echo 'RDKのパスワードを入力してください。終了は Control+C'
  printf '\n'
  if [[ "$port" == wifi ]]; then printf '%s %s\n' "$robot" "$code"; fi
  while sleep 3; do echo alive; done
-} | ssh -T -o ConnectTimeout=7 -o ExitOnForwardFailure=yes -o ServerAliveInterval=6 -o ServerAliveCountMax=3 -o HostKeyAlias="$RDK_ALIAS" -o UserKnownHostsFile="$HOME/Developer/rdk-keys/known_hosts" -o StrictHostKeyChecking=yes -L 127.0.0.1:8765:127.0.0.1:8765 "$RDK_HOST" "export COURT_GAZE=$port;" 'bash -c "
+} | ssh -T -o ConnectTimeout=7 -o ExitOnForwardFailure=yes -o ServerAliveInterval=6 -o ServerAliveCountMax=3 -o HostKeyAlias="$RDK_ALIAS" -o UserKnownHostsFile="${RDK_KNOWN_HOSTS:-$HOME/Developer/rdk-keys/known_hosts}" -o StrictHostKeyChecking=yes -L 127.0.0.1:8765:127.0.0.1:8765 "$RDK_HOST" "export COURT_GAZE=$port COURT_WIDTH=$width;" 'bash -c "
 export ROS_HOME=\$HOME/.ros ROS_LOG_DIR=\$HOME/.ros/log
 source /opt/tros/humble/setup.bash || exit 1
 set -eo pipefail

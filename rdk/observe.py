@@ -23,7 +23,7 @@ def run():
             print('顔検出を開始できませんでした。挙手のみで続けます。')
             graph=None
 
-        sys.argv=['court_eyes.py','--origin','http://127.0.0.1:8899']
+        sys.argv=['court_eyes.py','--origin','http://127.0.0.1:8899','--width',os.environ.get('COURT_WIDTH') or '960']
         port=os.environ.get("COURT_GAZE","off")
         wifi=None
         if port=="wifi":
