@@ -220,6 +220,8 @@
   .controls.small { margin-top: 8px; gap: 6px; }
   button.mini { transform: none; box-shadow: none; background: transparent; border: 1px solid #3a2a48; color: var(--muted); font-size: .8rem; padding: 6px 12px; border-radius: 999px; }
   button.mini > span { transform: none; }
+  #voiceRow:not([hidden]) { display: block; margin: 10px auto 0; text-align: center; color: #fff; font-size: 14px; }
+  #voiceRow select { font: inherit; padding: 4px 8px; border-radius: 8px; }
   button.mini:not(:disabled):hover { color: #fff; border-color: var(--pink); }
   #status { font-size: .8rem; }
   /* ひとりのときは天秤と別の点数を出さない（上の点数バーにまとめる） */
@@ -513,6 +515,7 @@ body.versus #changeOther{display:inline-block}
           <button id="open" class="modeBtn"><span><strong class="display">ふたりで対戦</strong><small>AIがふたりの言い分を聞くよ</small></span></button>
         </div>
         <button id="quick" class="display"><svg viewBox="0 0 18 24"><path fill="#ffdc38" d="M9 0h9l-8 10h7L2 24l5-11H0z"/></svg>10秒！ 論破チャレンジ <small>マイク不要</small></button>
+        <label id="voiceRow" hidden>ふたりで対戦の声 <select id="voicePick"></select></label>
       </div>
       <dialog id="arcPanel" aria-labelledby="arcHeading">
         <button id="arcClose" aria-label="閉じる">×</button>

@@ -9,6 +9,30 @@ const root = path.join(__dirname, "../public");
 const types = {css:"text/css",html:"text/html; charset=utf-8",js:"text/javascript; charset=utf-8",
   jpg:"image/jpeg",png:"image/png",mp3:"audio/mpeg"};
 
+// GPT-Live の鍵。環境変数か、本人だけが読めるファイルから。リポジトリには置かない
+function openaiKey() {
+  if (process.env.OPENAI_API_KEY) return process.env.OPENAI_API_KEY.trim();
+  const file = process.env.OPENAI_KEY_FILE || path.join(require("node:os").homedir(),".config","ouchi-court","openai-api-key");
+  try { return fs.readFileSync(file,"utf8").trim(); } catch { return ""; }
+}
+// 鍵がこの Mac にあれば、公開中の Worker を通さず直接 OpenAI に頼む
+async function gptLive(req,res) {
+  const send = (status,data) => {
+    res.writeHead(status,{"Content-Type":"application/json"});
+    res.end(JSON.stringify(data));
+  };
+  try {
+    let body="";
+    req.setEncoding("utf8");
+    for await (const part of req) {
+      body+=part;
+      if (body.length>100000) { send(413,{error:"大きすぎます"}); return req.destroy(); }
+    }
+    const {openGptLive} = await import("../src/gpt-live.mjs");
+    send(200,await openGptLive(openaiKey(),JSON.parse(body)));
+  } catch (e) { send(e.status||502,{error:e.status?e.message:"GPT-Live につながりませんでした"}); }
+}
+
 function serve(req,res) {
   const fail = (status=403) => {
     if (res.headersSent) return res.destroy();
@@ -43,6 +67,7 @@ function serve(req,res) {
     }
   }
   if (!api && !asset) return fail(404);
+  if (route==="/api/gpt-live") return void gptLive(req,res);
   const headers={};
   for (const k of ["content-type","content-length","x-passphrase","x-court-id","range"])
     if(req.headers[k]) headers[k]=req.headers[k];

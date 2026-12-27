@@ -24,6 +24,7 @@ export class Speaker {
     this.playing = new Set();
     // 声の高さ（コン太・ポン子は速く高くして、書記官と別人に聞こえるようにする 10/16）
     this.rate = 1;
+    this.remote = false; // GPT-Live の声（音声トラック）が鳴っているか
   }
   // WAV（判事の声）は丸ごとデコードして鳴らす
   async playWav(b64) {
@@ -93,7 +94,7 @@ export class Speaker {
   }
   // 鳴らしている途中か（音が止まっている＝ブラウザが再生を許していないときは、鳴っていないとみなす）
   get busy() {
-    return this.ctx.state === "running" && this.ctx.currentTime < this.next;
+    return this.ctx.state === "running" && (this.remote || this.ctx.currentTime < this.next);
   }
 }
 

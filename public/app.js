@@ -2,6 +2,8 @@
 // 判決は3人の判事（別々の AI）の合議を、裁判長タヌキがまとめて言い渡す。
 import { takePairing, Floor, connectEyes, DIRECTIONS } from "./court-eyes.js";
 import { Live, Speaker, startMic } from "./live.js";
+import { GptLive } from "./gpt-live.js";
+import { VOICES, WAIT_RULES, isLocal, pickVoice, saveVoice, silenceMs, wantsRedo } from "./voice-mode.js";
 import { sfx } from "./sfx.js";
 import { PUNISHMENTS } from "./punishments.js";
 import { addressedParty, selfNamedParty } from "./names.js";
@@ -330,6 +332,9 @@ const eyeKey = takePairing(location,history);
 const rdkInfo = msg => { $("rdkinfo").textContent = "RDK　"+msg };
 if(eyeKey)rdkInfo("ストーリー・開廷後に判定開始");else $("rdkinfo").hidden=true;
 let floor = null, disconnectEyes = null;
+// 書記官の声の担当（voice-mode.js）。ふたりで対戦だけ切り替わる
+let voicePick = pickVoice(location, globalThis.localStorage);
+const voiceNow = () => mode === "versus" ? voicePick : "gemini";
 function closeEyes() {
   disconnectEyes?.();
   disconnectEyes = floor = null;
@@ -393,10 +398,10 @@ function startEyes(gen) {
         onStage("judge", name+"、続きどうぞ。", {fresh:true});
         shout("続き、どうぞ！");
         // Keep the same floor in Live's context. No extra model turn during the pause.
-        live.send({clientContent:{turns:[{role:"user",parts:[{text:
-          "（裁判長が続きを促しました。直前の指名は保留。"+name+"が話を続けます。タヌ吉はその続きを聞いてから進行。）"
-        }]}],turnComplete:false}});
-      } else if (event.type === "prompt") {
+        const keep = "（裁判長が続きを促しました。直前の指名は保留。"+name+"が話を続けます。タヌ吉はその続きを聞いてから進行。）";
+        if (live.hush) live.hush(keep);
+        else live.send({clientContent:{turns:[{role:"user",parts:[{text:keep}]}],turnComplete:false}});
+      } else if (event.type === "prompt" && voiceNow() === "gemini") { // 待つ設定では、黙っていても聞き返さない
         remind("（タヌ吉が同じ"+name+"に「まだ続きある？」と一度だけ短く聞いて待つ。）");
       }
     }
@@ -475,7 +480,8 @@ async function openCourt(resume = false) {
   $("open").disabled = true;
   status("開廷の準備中…");
   try {
-    const { token, model } = await api("/api/token");
+    const voice = voiceNow();
+    const { token, model } = voice === "gpt" ? {} : await api("/api/token");
     if(gen!==courtGen||userClosed)return;
     speaker = new Speaker();
     onStage("judge", "これより、おうち裁判を開廷します。", { fresh: true });
@@ -494,23 +500,28 @@ async function openCourt(resume = false) {
     }
     heat(0);
     if (gen !== courtGen || userClosed) return;
-    live = new Live({
+    const restart = resume && record.length ? `接続が切れたので再開します。これまでの法廷記録:\n${record.map((r) => `${r.who}: ${r.text}`).join("\n").slice(-3000)}\n続きから進めてください（開廷の宣言はしない）。${judged ? "判決はもう出ています。" : ""}` : "開廷してください。";
+    const instructions = `${mode === "solo" ? SOLO(topic, side, rivalInfo) : BAILIFF}\n${nameRule()}\n\n${MC_STYLE}${voice === "gemini" ? "" : `\n\n${WAIT_RULES}`}`;
+    const connect = (opts) => voice === "gpt"
+      ? new GptLive({ open: (body) => api("/api/gpt-live", body), speaker, instructions, opening: restart, on: opts.on })
+      : new Live(opts);
+    live = connect({
       token,
       model,
       setup: {
         generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } } },
-        systemInstruction: { parts: [{ text: `${mode === "solo" ? SOLO(topic, side, rivalInfo) : BAILIFF}\n${nameRule()}\n\n${MC_STYLE}` }] },
+        systemInstruction: { parts: [{ text: instructions }] },
         tools: [{ functionDeclarations: [CALL_JUDGE, INVESTIGATE] }],
         inputAudioTranscription: {},
         outputAudioTranscription: {},
-        realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: mode === "solo" ? 2500 : 1300 } },
+        realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: silenceMs(mode, voice) } },
       },
       on: {
         ready: async () => {
           if (gen !== courtGen || userClosed) return;
           startEyes(gen);
           const restart = resume && record.length ? `接続が切れたので再開します。これまでの法廷記録:\n${record.map((r) => `${r.who}: ${r.text}`).join("\n").slice(-3000)}\n続きから進めてください（開廷の宣言はしない）。${judged ? "判決はもう出ています。" : ""}` : "開廷してください。";
-          live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: restart }] }], turnComplete: true } });
+          if (voice !== "gpt") live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: restart }] }], turnComplete: true } }); // GPT-Live は接続のときに渡してある
           try {
             const stop = await startMic((b64, lvl) => {
               if (gen !== courtGen || userClosed || judging || paused || npcTalking) return;
@@ -526,11 +537,11 @@ async function openCourt(resume = false) {
           ["close", "objection", "evidenceBtn", "ronpa", "verdictBtn", "pauseBtn"].forEach((id) => ($(id).disabled = false));
         },
         audio: (b64) => {
-          if (gen !== courtGen || paused || userClosed || floor?.drop || floor?.waiting) return;
+          if (gen !== courtGen || paused || userClosed || floor?.drop || floor?.waiting) return false;
           if(mode==="versus")floor?.response(performance.now());
           talk(true);
           beat?.loud(true);
-          speaker.play(b64);
+          if (b64) speaker.play(b64); // GPT-Live の声は音声トラックで直接届く
         },
         heard: (t) => {
           if (gen !== courtGen || userClosed || Date.now() < ignoreHeardUntil) return;
@@ -544,6 +555,7 @@ async function openCourt(resume = false) {
           const seen=mode==="versus" ? floor?.participant(performance.now()) : -1;
           note(seen>=0 && sid===(seen?"defendant":"plaintiff") ? (seen?"被告":"原告") : "証言台", t);
           heardTurn += t;
+          if (voice !== "gemini" && wantsRedo(heardTurn)) redoStatement(sid);
         },
         said: (t) => {
           if (gen !== courtGen || userClosed || floor?.drop || floor?.waiting) return;
@@ -638,6 +650,20 @@ async function openCourt(resume = false) {
   }
 }
 
+// 「言い直します」：今の人の、まだ言い切っていない発言を取り消して、同じ人の番のまま待つ
+function redoStatement(seat) {
+  const last = record[record.length - 1];
+  if (last && !last.closed && last.who !== CAST.bailiff.name) record.pop();
+  $("log").textContent = record.map((r) => `${r.who}: ${r.text}`).join("\n");
+  heardTurn = "";
+  evt("redo", seat);
+  onStage(seat, "", { fresh: true });
+  status("言い直しOK。最初からどうぞ");
+  const again = `（${CAST[seat].name}が言い直します。直前の発言は取り消し。相づちも入れず、同じ人の話を最初から聞く。）`;
+  if (live.hush) live.hush(again);
+  else live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: again }] }], turnComplete: false } });
+}
+
 // 判事たちの合議：3人がそれぞれ票を入れ、裁判長タヌキがまとめて言い渡す
 let judged = false;
 let userClosed = false;
@@ -686,6 +712,7 @@ async function judge(call) {
     return;
   }
   judged = true;
+  live.mute?.(true); // GPT-Live は合議中も話せてしまうので、判決が済むまで止める
   closeEyes();
   endTurn();
   step("verdict");
@@ -738,14 +765,17 @@ async function judge(call) {
     if (mode === "solo") {
       await resultCard(soloResult, v);
       // 試合は終わり。書記官には「これにて閉廷！」だけ言わせて、Live を閉じる
+      live.mute?.(false);
       reply(call, "試合は終わりました。日本語で『これにて閉廷！』とだけ言って、そのあとは何も話さない");
       await closeAfterSpeech(6000);
       return;
     }
+    live.mute?.(false);
     reply(call, `裁判長がたった今、判決を読み上げた（書記官は判決をくり返さないこと）。罰ゲーム: ${v.who ?? ""}「${v.punishment?.text ?? v.sentence}」（画面でもう発表して、やり終えた）。書記官は、罰や仲直りが今できているかを名前を呼んで楽しく確かめてから「これにて閉廷！」と締める。`);
   } catch (e) {
     drum.stop();
     status(`判事が来られませんでした: ${e.message}`, true);
+    live.mute?.(false);
     reply(call, "判事が不在。書記官が代わりに、二人に仲直りの握手をすすめて閉廷する。");
   } finally {
     judging = false;
@@ -1919,6 +1949,13 @@ $("solo").onclick = async () => {
   }
 };
 $("resume").onclick = () => openCourt(true);
+// 声の担当の選択は、手元で動かしているときだけ出す
+if (isLocal(location) && $("voicePick")) {
+  $("voicePick").innerHTML = Object.entries(VOICES).map(([id, label]) => `<option value="${id}">${label}</option>`).join("");
+  $("voicePick").value = voicePick;
+  $("voicePick").onchange = () => saveVoice(localStorage, (voicePick = $("voicePick").value));
+  $("voiceRow").hidden = false;
+}
 $("close").onclick = () => closeCourt();
 $("resetCourt").onclick = () => closeCourt();
 $("ronpa").onclick = () => ronpa();
@@ -1927,6 +1964,8 @@ $("pauseBtn").onclick = togglePause;
 $("verdictBtn").onclick = () => {
   if (!live || judged) return;
   shout("判決を求む！");
+  // GPT-Live では、ボタンの判決は AI に頼まず画面が直接始める
+  if (voiceNow() === "gpt") return void judge({ name: "call_judge", id: null, args: {} });
   live.send({ clientContent: { turns: [{ role: "user", parts: [{ text: "判決お願いします！（判決ボタンが押されました。すぐ call_judge を呼んでください）" }] }], turnComplete: true } });
 };
 $("objection").onclick = () => {
@@ -1987,7 +2026,7 @@ if (new URLSearchParams(location.search).has("debug")) {
       return URL.createObjectURL(await shareImage(title, location.origin));
     },
     cut: async () => { await cutIn("そこ、おかしいよ！"); await breakGlass(); },
-    state: () => ({ myTurn, turnLeft, connected: live?.ws?.readyState, mode, ...dbg }),
+    state: () => ({ voice: voiceNow(), sound: speaker?.level(), busy: speaker?.busy, myTurn, turnLeft, connected: live?.ws?.readyState, mode, ...dbg }),
   };
 }
 

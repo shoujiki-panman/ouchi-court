@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
+import * as voiceMode from "../public/voice-mode.js";
 import {Floor, DIRECTIONS, takePairing} from "../public/court-eyes.js";
 
 const signal = (left="still",right="still",hands=[0,0]) =>
@@ -87,7 +88,7 @@ test("real game callbacks stop queued audio, discard late handoff, keep the firs
     append(){},remove(){},removeAttribute(){},querySelector:()=>({})});
   const get=id=>{if(!dom.has(id))dom.set(id,el());return dom.get(id)};
   const scope={
-    Floor,DIRECTIONS,takePairing,URLSearchParams,URL,innerWidth:800,history:{replaceState(){}},
+    ...voiceMode,GptLive:class{},Floor,DIRECTIONS,takePairing,URLSearchParams,URL,innerWidth:800,history:{replaceState(){}},
     location:{search:"",hash:"#court-eyes="+"a".repeat(32)},performance:{now:()=>clock},
     window:{},document:{getElementById:get,createElement:el,querySelectorAll:()=>[],querySelector:()=>null,body:el()},
     setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},requestAnimationFrame(){},
@@ -141,7 +142,7 @@ test("solo round ignores gestures and respects explicit name corrections",async(
     append(){},remove(){},removeAttribute(){},querySelector:()=>({})});
   const get=id=>{if(!dom.has(id))dom.set(id,el());return dom.get(id)};
   const scope={
-    Floor,DIRECTIONS,takePairing,URLSearchParams,URL,innerWidth:800,history:{replaceState(){}},
+    ...voiceMode,GptLive:class{},Floor,DIRECTIONS,takePairing,URLSearchParams,URL,innerWidth:800,history:{replaceState(){}},
     location:{search:"",hash:"#court-eyes="+"a".repeat(32)},performance:{now:()=>clock},
     window:{},document:{getElementById:get,createElement:el,querySelectorAll:()=>[],querySelector:()=>null,body:el()},
     setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},requestAnimationFrame(){},
