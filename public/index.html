@@ -206,6 +206,12 @@
   #paceCount { position: absolute; left: 50%; top: 34%; z-index: 6; transform: translate(-50%, -50%); font-size: clamp(90px, 22vw, 190px); line-height: 1; color: #fff; -webkit-text-stroke: 10px #cf2b20; paint-order: stroke fill; pointer-events: none; }
   #stage[data-cue=hurry] #paceCount { animation: paceTick .3s ease-out; }
   @keyframes paceTick { from { scale: 1.35; } }
+  /* ロボット版：画面の絵を隠し、顔の控えだけを映す */
+  #robotPanel { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; background: #0b0913; text-align: center; }
+  #robotPanel[hidden] { display: none; }
+  #robotPanel canvas { width: min(320px, 80%); border: 10px solid #efe9dc; border-radius: 22px; background: #000; }
+  #robotPanel p { margin: 0; font-weight: 700; font-size: 1.05rem; }
+  #robotPanel small { max-width: 34em; color: #bdb6cc; }
   /* 画面の助手も、ロボと同じ合図で動く */
   #stage[data-cue=hint] #courtPartner { animation: botLean .8s; }
   #stage[data-cue=hurry] #courtPartner { animation: botTap .3s; }
@@ -231,7 +237,7 @@
   .controls.small { margin-top: 8px; gap: 6px; }
   button.mini { transform: none; box-shadow: none; background: transparent; border: 1px solid #3a2a48; color: var(--muted); font-size: .8rem; padding: 6px 12px; border-radius: 999px; }
   button.mini > span { transform: none; }
-  #voiceRow:not([hidden]) { display: block; margin: 10px auto 0; text-align: center; color: #fff; font-size: 14px; }
+  #voiceRow:not([hidden]), #robotRow:not([hidden]) { display: block; margin: 10px auto 0; text-align: center; color: #fff; font-size: 14px; }
   #voiceRow select { font: inherit; padding: 4px 8px; border-radius: 8px; }
   button.mini:not(:disabled):hover { color: #fff; border-color: var(--pink); }
   #status { font-size: .8rem; }
@@ -433,6 +439,11 @@ body.versus #changeOther{display:inline-block}
     <div id="balance"><span id="balP">原告</span><div id="balTrack"><div id="balFill"></div><div id="balMark">⚖️</div></div><span id="balD">被告</span></div>
     <div id="feverClock" class="display"></div>
     <div id="paceCount" class="display"></div>
+    <div id="robotPanel" hidden>
+      <canvas id="robotFace" width="320" height="240" role="img" aria-label="スタックちゃんの顔に出ているもの"></canvas>
+      <p id="robotNote"></p>
+      <small>ロボット版の大人用の控えです。子どもには見せなくて大丈夫。この画面は開いたままにしてください。</small>
+    </div>
     <div id="soloScore" class="display"></div>
     <div id="score" class="display">論破 <span id="pts">0</span>pt <span id="combo"></span></div>
     <div id="title"><div><div style="color:var(--muted)">本日の称号</div><div class="badge display" id="badge">論破王</div></div></div>
@@ -528,6 +539,7 @@ body.versus #changeOther{display:inline-block}
         </div>
         <button id="quick" class="display"><svg viewBox="0 0 18 24"><path fill="#ffdc38" d="M9 0h9l-8 10h7L2 24l5-11H0z"/></svg>10秒！ 論破チャレンジ <small>マイク不要</small></button>
         <label id="voiceRow" hidden>ふたりで対戦の声 <select id="voicePick"></select></label>
+        <label id="robotRow" hidden><input type="checkbox" id="robotPick"> ふたりで対戦を、画面なし（スタックちゃんだけ）で遊ぶ</label>
       </div>
       <dialog id="arcPanel" aria-labelledby="arcHeading">
         <button id="arcClose" aria-label="閉じる">×</button>

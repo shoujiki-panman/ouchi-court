@@ -4,6 +4,7 @@ import { takePairing, Floor, connectEyes, DIRECTIONS } from "./court-eyes.js";
 import { Live, Speaker, startMic } from "./live.js";
 import { Duel, duelHost, isReply, needsHelp, possibleName, wantsTime } from "./duel.js";
 import { Order, PACE, Pace } from "./pace.js";
+import { ROBOT_RULES, RobotFace, SPIN_MS, drawRobotFace, points as pointsShow, spokenPenalty, spokenVerdict } from "./robot.js";
 import { GptLive } from "./gpt-live.js";
 import { VOICES, PACE_RULES, WAIT_RULES, isLocal, pickVoice, saveVoice, silenceMs, wantsRedo } from "./voice-mode.js";
 import { sfx } from "./sfx.js";
@@ -425,10 +426,62 @@ function cue(name) {
 // 椅子の動きが決まるまでは、今のスタックチャンの顔（笑顔・びっくり）でも合図が分かるようにする
 function robotLook(look, data) {
   if (!duel) return look;
+  if (robotFacing !== null) look = DIRECTIONS[robotFacing] ?? "center"; // 判決と罰ゲームは、画面が向きを決める
+  robotSide = look;
   const face = $("stage").dataset.cue && data?.expressions && { face: ["order", "pass", "hurry"].includes(robotCue.cue) ? "wow" : "smile" };
   const next = data?.cues && robotCues.shift(); // 続けて出た合図も、1つずつ順に送る
-  return next || face ? { look, ...next, ...face } : look;
+  const show = robotOnly && data?.shows && robotFace.at(performance.now(), robotTalking());
+  const led = data && "shows" in data && (robotFacing !== null || !duel.done);
+  return next || face || show || led ? { look, ...next, ...face, ...(show && { show }), ...(led && { led }) } : look;
 }
+
+let robotPick = false;
+try { robotPick = isLocal(location) && (localStorage.getItem("court-robot") === "1" || new URLSearchParams(location.search).has("robot")); } catch {}
+// ロボット版（画面なし）。Mac には、大人用に「顔に出ているもの」の控えだけを映す
+let robotOnly = false, robotFacing = null, robotSide = "center", roundBreak = false, localTalk = false, robotTimer;
+const robotFace = new RobotFace();
+const robotTalking = () => localTalk || !!speaker?.busy;
+const robotShow = (show, hold) => robotOnly && robotFace.put(show, performance.now(), hold);
+function openRobot() {
+  robotOnly = !!duel && robotPick;
+  robotFacing = null;
+  roundBreak = false;
+  robotFace.put(null, 0);
+  clearInterval(robotTimer);
+  $("robotPanel").hidden = !robotOnly;
+  if (!robotOnly) return;
+  const g = $("robotFace").getContext("2d");
+  let last, since = 0;
+  robotTimer = setInterval(() => {
+    const now = performance.now(), show = robotFace.at(now, robotTalking());
+    if (show !== last) [last, since] = [show, now];
+    $("robotFace").dataset.show = show ?? "";
+    if (!eyeKey && !duel.done) robotSide = DIRECTIONS[now < orderUntil ? 1 - duel.next : duel.next];
+    if (robotFacing !== null) robotSide = DIRECTIONS[robotFacing] ?? "center";
+    drawRobotFace(g, show, robotSide, now - since);
+    $("robotNote").textContent = duel.done ? `試合終了　${duelName(0)} ${duel.totals[0]} - ${duel.totals[1]} ${duelName(1)}` : `ラウンド${duel.round}　${duelName(duel.next)}さんの番　${duel.totals.join(" - ")}`;
+  }, 60);
+}
+// Mac に入っている声で言う（AI の声が間に合わない・通信が切れたときの控え）
+function sayLocal(text) {
+  const synth = window.speechSynthesis;
+  if (!synth) return Promise.resolve();
+  localTalk = true;
+  return new Promise((done) => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "ja-JP";
+    u.onend = u.onerror = done;
+    setTimeout(done, 2000 + text.length * 250); // 終わりの知らせが来ないこともある
+    synth.speak(u);
+  }).finally(() => (localTalk = false));
+}
+const judgeVoice = (text) => api("/api/voice", { text }).catch(() => null);
+async function sayAs(voiceP, text, wait = 8000) {
+  const voice = await Promise.race([voiceP, new Promise((r) => setTimeout(() => r(null), wait))]);
+  if (!voice?.audio) return sayLocal(text);
+  await (voice.mimeType?.includes("wav") ? speaker.playWav(voice.audio) : speaker.play(voice.audio));
+}
+let quietVoice = null; // 「静粛に！」は待たせられないので、開廷のときに用意しておく
 
 async function openCourt(resume = false) {
   $("intro").classList.add("hide");
@@ -441,6 +494,7 @@ async function openCourt(resume = false) {
   $("hearingTitle").textContent=mode==="solo"?"ひとりで挑戦":"ふたりで対戦";
   if (!resume) {
     duel = mode === "versus" ? new Duel() : null;
+    openRobot();
     STEPS = mode === "solo" ? SOLO_STEPS : VERSUS_STEPS;
     stepNow = -1;
     step("open");
@@ -527,7 +581,7 @@ async function openCourt(resume = false) {
     heat(0);
     if (gen !== courtGen || userClosed) return;
     const restart = resume && record.length ? `接続が切れたので再開します。これまでの法廷記録:\n${record.map((r) => `${r.who}: ${r.text}`).join("\n").slice(-3000)}\n続きから進めてください（開廷の宣言はしない）。${duel && !duel.done ? `いまはラウンド${duel.round}、次は${duelName(duel.next)}さん。` : ""}${judged ? "判決はもう出ています。" : ""}` : "開廷してください。";
-    const instructions = `${mode === "solo" ? SOLO(topic, side, rivalInfo) : duelHost}\n${nameRule()}\n\n${MC_STYLE}${voice === "gemini" ? "" : `\n\n${duel ? PACE_RULES : WAIT_RULES}`}`;
+    const instructions = `${mode === "solo" ? SOLO(topic, side, rivalInfo) : duelHost}\n${nameRule()}\n\n${MC_STYLE}${voice === "gemini" ? "" : `\n\n${duel ? PACE_RULES : WAIT_RULES}`}${duel && robotOnly ? `\n\n${ROBOT_RULES}` : ""}`;
     const connect = (opts) => voice === "gpt"
       ? new GptLive({ open: (body) => api("/api/gpt-live", body), speaker, instructions, opening: restart, on: opts.on })
       : new Live(opts);
@@ -556,6 +610,7 @@ async function openCourt(resume = false) {
             });
             if (gen !== courtGen || userClosed) return stop();
             stopMic = stop;
+            if (robotOnly) quietVoice ??= judgeVoice("静粛に！");
             if (duel) {
               pace.begin(performance.now());
               clearInterval(quietTimer);
@@ -671,6 +726,7 @@ async function openCourt(resume = false) {
           closeEyes();
           if (userClosed) return status("閉廷しました");
           beat?.loud(false);
+          if (robotOnly && !judged) sayLocal("通信が切れました。おとなの人を呼んでね。");
           status(`接続が切れました（${e?.code ?? ""} ${e?.reason ?? ""}）。「再開する」で続きから始められます。`, true);
           $("resume").style.display = "inline-block";
         },
@@ -782,6 +838,11 @@ async function judge(call) {
       // 罰ゲームの絵は、判決を読んでいるあいだに作っておく（負けた方がやる。子どもが負けたら書記官がお手本）
       penaltyImg = api("/api/penalty-image", { id: v.punishment?.id, who: soloResult === "win" ? "rival" : "clerk" }).catch(() => null);
       api("/api/rival", { result: soloResult }).then((r) => (rivalInfo = { ...r, lastResult: soloResult })).catch(() => {});
+    }
+    if (robotOnly) {
+      await robotVerdict(v, names, drum);
+      live.mute?.(false);
+      return reply(call, `裁判長がたった今、判決を読み上げて、罰ゲーム（${v.who}「${v.punishment?.text ?? v.sentence ?? ""}」）も終わった。書記官は判決をくり返さず、罰や仲直りができたかを名前を呼んで楽しく確かめてから「これにて閉廷！」と締める。`);
     }
     // 判決の声は、投票を見せているあいだに作っておく（前は投票が終わってから作っていて待たされた）
     const voiceP = api("/api/voice", { text: v.speech }).catch(() => null);
@@ -962,6 +1023,47 @@ async function showTitle() {
 }
 
 // 罰ゲーム：一覧をルーレットで回して、判事の選んだものに止める。時間つきなら数える
+// ロボット版の判決と罰ゲーム。投票や絵は出さず、点数 → 勝ち → 罰ゲームを、声と顔だけで伝える
+async function robotVerdict(v, names, drum) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), p = v.punishment;
+  const text = spokenVerdict({ totals: duel.totals, result: duel.result, names, speech: v.speech });
+  const penalty = p && spokenPenalty(v.who, p);
+  const voices = [judgeVoice(text), p && judgeVoice(penalty)];
+  robotShow(pointsShow(...duel.totals));
+  await Promise.race([voices[0], wait(8000)]);
+  drum.stop();
+  robotFacing = duel.result < 0 ? -1 : duel.result; // 勝った子を向く
+  robotShow(`w${duel.result < 0 ? 2 : duel.result}`);
+  cue("verdict");
+  await sfx.cymbal(speaker.ctx);
+  note("裁判長タヌキ", v.speech);
+  closeNote();
+  await sayAs(voices[0], text, 0);
+  await sfx.gavel(speaker.ctx);
+  step("penalty");
+  if (p) {
+    evt("penalty", p.text);
+    robotFacing = duel.result < 0 ? -1 : 1 - duel.result; // 罰ゲームをする子を向く
+    robotShow(`r${Math.max(0, PUNISHMENTS.findIndex((x) => x.id === p.id))}`);
+    for (let t = 0, gap = 45; t < SPIN_MS; t += gap, gap *= 1.08) {
+      sfx.tick(speaker.ctx);
+      await wait(gap);
+    }
+    await sfx.cymbal(speaker.ctx);
+    await sayAs(voices[1], penalty, 4000);
+    cue(p.id === "robot" ? "dance" : "round");
+    for (let n = p.seconds; n > 0 && !userClosed; n--) {
+      robotShow(`n${n}`);
+      sfx.tick(speaker.ctx);
+      await wait(1000);
+    }
+    if (!p.seconds) await wait(5000);
+    await sfx.gavel(speaker.ctx);
+  }
+  robotShow(null);
+  robotFacing = -1;
+}
+
 async function punishmentTime(p, who, imgPromise) {
   evt("penalty", p.text);
   $("rTitle").textContent = "罰ゲーム";
@@ -1087,7 +1189,7 @@ function endTurn() {
 }
 
 // ふたりで対戦の3ラウンド勝負（採点は duel.js、待ち時間は pace.js）。1ラウンド＝原告と被告が1回ずつ、6手で判決へ
-let duel = null, clerkSpoke = false, duelTimer, quietTimer, heardAt = -Infinity, voiceAt = -Infinity;
+let duel = null, clerkSpoke = false, duelTimer, quietTimer, heardAt = -Infinity, voiceAt = -Infinity, busyAt = -Infinity;
 const pace = new Pace();
 const duelName = (i) => (parties[0] === parties[1] ? ["原告", "被告"][i] : parties[i]);
 const cueClerk = (text) => live?.send({ clientContent: { turns: [{ role: "user", parts: [{ text: `（${text}）` }] }], turnComplete: true } });
@@ -1141,6 +1243,8 @@ function duelPlay(text) {
   const points = why ? `${duelName(i)}　${why}${play.amount ? ` +${play.amount}` : ""}` : `${duelName(i)}　理由を足すと得点！`;
   const next = !duel.done && { 2: "ラウンド2！ ツッコミ合戦", 4: "最終ラウンド！ 得点2倍" }[duel.plays.length];
   banner(next || points);
+  roundBreak = robotOnly && !!next;
+  if (next || duel.done) robotShow(pointsShow(...duel.totals), 3500);
   if (next) {
     cue("round");
     sfx.gavel(speaker.ctx);
@@ -1151,18 +1255,34 @@ function showCount(n) {
   const el = $("paceCount"), text = n ? String(n) : "";
   if ((el.textContent || "") === text) return;
   el.textContent = text;
+  if (n) robotShow(`n${n}`, 1300);
+  else if (robotFace.show?.startsWith("n")) robotShow(null);
   if (!n) return;
   cue("hurry"); // 1秒ごとに、コツ、コツ
   sfx.tick(speaker.ctx);
 }
+// 書記官に次の人を振ってもらう。ロボット版のラウンドの変わり目では、点数も声で言ってもらう
+function nextTurn(before = "") {
+  const score = roundBreak ? `ここまで${duelName(0)}さん${duel.totals[0]}点、${duelName(1)}さん${duel.totals[1]}点。まずこの点数を元気に読み上げてから、` : "";
+  if (roundBreak) robotShow(pointsShow(...duel.totals), 4000);
+  roundBreak = false;
+  cueClerk(`${before}${score}ラウンド${duel.round}、${duelName(duel.next)}さんに${duel.label.replace(" ×2", "（得点2倍）")}を一言で聞いて`);
+}
 // だまっていても裁判を止めない。急かしすぎもしない（秒数は pace.js）
 function quietCheck(now = performance.now()) {
   if (!duel || duel.done || paused || judging || judged || adjourned || npcTalking || speaker?.busy || $("cam").style.display === "block" || now < orderUntil) {
+    if (speaker?.busy) busyAt = now;
     pace.hold(now);
     return showCount(null);
   }
   // 口がふたりとも止まっていると見えているときの音は、テレビや物音とみて数え直さない（言葉になったら別）
   const noise = stillSince !== null && now - stillSince > 1500;
+  if (roundBreak) {
+    // 書記官が受け終わったら、点数を読んでもらう
+    pace.begin(now);
+    if (!speakingTurn && now - Math.max(busyAt, heardAt) > 600) nextTurn();
+    return;
+  }
   if (now - Math.max(noise ? -Infinity : voiceAt, heardAt) < 1200 && pace.restart(now)) return showCount(null);
   if (isReply(heardTurn)) {
     // 話し終えたのに書記官が返事をしない
@@ -1173,7 +1293,7 @@ function quietCheck(now = performance.now()) {
     heardTurn = "";
     duelPlay(said);
     flyStatement(said);
-    if (!duel.done) cueClerk(`いまはラウンド${duel.round}。${duelName(duel.next)}さんに${duel.label}を一言で聞いて`);
+    if (!duel.done) nextTurn();
     return;
   }
   if (mouthBusy && now - pace.turnAt < PACE.cap) return pace.hold(now); // 言いかけているかもしれない
@@ -1187,7 +1307,7 @@ function quietCheck(now = performance.now()) {
     lastCalled = -1;
     heardTurn = "";
     duelPlay("パス");
-    if (!duel.done) cueClerk(`${name}さんは時間切れでパス。責めずに明るく一言で流して、ラウンド${duel.round}、${duelName(duel.next)}さんに${duel.label}を一言で聞いて`);
+    if (!duel.done) nextTurn(`${name}さんは時間切れでパス。責めずに明るく一言で流して、`);
   } else showCount(pace.count(now));
 }
 // 相手の番への割り込み：1回目は注意だけ、2回目からは番の子に10点（いちばん小さい得点）
@@ -1201,12 +1321,16 @@ function keepOrder(seat, count) {
   motion("slam", 520);
   sfx.gavel(speaker.ctx);
   shout("静粛に！");
+  if (robotOnly) {
+    robotShow("q", 2000);
+    sayAs(quietVoice ?? Promise.resolve(null), "静粛に！", 0);
+  }
   if (count > 1) {
     duel.totals[turn] += 10;
     showDuelScore();
     banner(`${duelName(turn)}　割り込まれて +10`);
   }
-  const text = `（${duelName(seat)}さんが割り込んだので、裁判長が「静粛に！」と注意した。割り込んだ言葉には答えない。${duelName(turn)}さんの番のまま、続きを待つ。）`;
+  const text = `（${duelName(seat)}さんが割り込んだので、裁判長が「静粛に！」と注意した。割り込んだ言葉には答えない。${duelName(turn)}さんの番のまま、続きを待つ。）${count > 1 && robotOnly ? `（${duelName(turn)}さんに10点入った）` : ""}`;
   if (live.hush) live.hush(text);
   else live.send({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: false } });
 }
@@ -2039,6 +2163,9 @@ function submitEvidence() {
 function closeCourt(again=false) {
   ++courtGen;
   userClosed=true;
+  clearInterval(robotTimer);
+  $("robotPanel").hidden = true;
+  window.speechSynthesis?.cancel();
   closeEyes();
   clearInterval(soloClock);
   clearInterval(turnTimer);
@@ -2147,6 +2274,12 @@ if (isLocal(location) && $("voicePick")) {
   $("voicePick").value = voicePick;
   $("voicePick").onchange = () => saveVoice(localStorage, (voicePick = $("voicePick").value));
   $("voiceRow").hidden = false;
+  $("robotPick").checked = robotPick;
+  $("robotPick").onchange = () => {
+    robotPick = $("robotPick").checked;
+    try { localStorage.setItem("court-robot", robotPick ? "1" : ""); } catch {}
+  };
+  $("robotRow").hidden = false;
 }
 $("close").onclick = () => closeCourt();
 $("resetCourt").onclick = () => closeCourt();
@@ -2216,7 +2349,7 @@ if (new URLSearchParams(location.search).has("debug")) {
       return URL.createObjectURL(await shareImage(title, location.origin));
     },
     cut: async () => { await cutIn("そこ、おかしいよ！"); await breakGlass(); },
-    state: () => ({ plays: duel?.plays, totals: duel?.totals, next: duel?.next, left: pace.left(performance.now()), hinted: pace.hinted, voice: voiceNow(), sound: speaker?.level(), busy: speaker?.busy, myTurn, turnLeft, connected: live?.ws?.readyState, mode, ...dbg }),
+    state: () => ({ show: robotFace.show, facing: robotFacing, plays: duel?.plays, totals: duel?.totals, next: duel?.next, left: pace.left(performance.now()), hinted: pace.hinted, voice: voiceNow(), sound: speaker?.level(), busy: speaker?.busy, myTurn, turnLeft, connected: live?.ws?.readyState, mode, ...dbg }),
   };
 }
 

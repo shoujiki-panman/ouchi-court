@@ -1,5 +1,6 @@
 // 「ふたりで対戦」を GPT-Live で通す。OpenAI の代わりに、2つ目のページが WebRTC の相手をする（外へは出ない・鍵も使わない）。
 // 使い方: NODE_PATH=<playwright が入っている node_modules> node tests/gpt-live-e2e.cjs
+// ROBOT=1 を付けると、ロボット版（画面なし）を通す。
 const { chromium } = require("playwright");
 const http = require("node:http");
 let failed = 0;
@@ -66,6 +67,8 @@ const until = async (fn, ms = 8000) => { for (const end = Date.now() + ms; Date.
   // 子ども側のマイク。mic(音量) で、声が出ている・だまっているを作る
   await page.addInitScript(() => {
     const gains = (window.gains = []);
+    window.spoken = []; // Mac の控えの声
+    speechSynthesis.speak = (u) => { spoken.push(u.text); setTimeout(() => u.onend?.(), 300); };
     navigator.mediaDevices.getUserMedia = ((real) => async (want) => {
       if (!want.audio) return real(want);
       const ac = new AudioContext(), osc = ac.createOscillator(), out = ac.createMediaStreamDestination();
@@ -84,6 +87,8 @@ const until = async (fn, ms = 8000) => { for (const end = Date.now() + ms; Date.
     const name = new URL(r.request().url()).pathname;
     calls.push({ name, body: r.request().postDataJSON() });
     if (name === "/api/gpt-live") return r.continue();
+    if (name === "/api/voice" && /勝ち/.test(calls.at(-1).body.text)) return r.fulfill({ json: { audio: Buffer.alloc(48000).toString("base64"), mimeType: "audio/L16" } });
+    if (name === "/api/verdict" && process.env.ROBOT) return r.fulfill({ json: { speech: "半分こにしなさい。", punishment: { id: "oshiri", text: "おしりで自分の名前を書く", seconds: 3 } } });
     if (name === "/api/verdict") { await sleep(1500); return r.fulfill({ json: { speech: "判決を言い渡します。半分こにしなさい。", winner: "draw", stamp: "和解", who: "二人", panel: [], sentence: "握手" } }); }
     return r.fulfill({ status: 503, json: { error: "stubbed" } });
   });
@@ -93,19 +98,94 @@ const until = async (fn, ms = 8000) => { for (const end = Date.now() + ms; Date.
     if (!eyes.on) return r.abort();
     const sent = r.request().postDataJSON();
     if (JSON.stringify(sent) !== JSON.stringify(robot.at(-1))) robot.push(sent);
-    return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { fresh: { face: true, body: true }, mouths: eyes.mouths, hands: eyes.hands, faces: 2, tracks: ["1", "2"], output: "wifi-on", expressions: true, cues: true } });
+    return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { fresh: { face: true, body: true }, mouths: eyes.mouths, hands: eyes.hands, faces: 2, tracks: ["1", "2"], output: "wifi-on", expressions: true, cues: true, shows: true } });
   });
   await page.goto("http://127.0.0.1:8899/?debug#court-eyes=" + "a".repeat(32));
   check("手元の画面には、声の選択が出る", await page.locator("#voicePick").isVisible());
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await page.selectOption("#voicePick", "gpt");
+  if (process.env.ROBOT) await page.check("#robotPick");
   await page.reload();
   check("選んだ声を覚えている", (await page.inputValue("#voicePick")) === "gpt");
+  async function robotGame() {
+    const state = () => page.evaluate(() => window.__court.state());
+    const panel = () => page.evaluate(() => ({ show: document.getElementById("robotFace").dataset.show, open: !document.getElementById("robotPanel").hidden, note: document.getElementById("robotNote").textContent }));
+    const shows = () => robot.map((x) => x.show).filter((x, i, all) => x && x !== all[i - 1]);
+    const clerk = async (text, ms = 700) => { await tone(0.4); await said(text); await sleep(ms); await tone(0); await until(async () => !(await state()).busy); };
+    const told = (re) => until(async () => (await got()).find((e) => re.test(e.content ?? "")), 12000);
+    const shot = (n) => process.env.SHOT && page.screenshot({ path: process.env.SHOT.replace(".png", `-robot-${n}.png`) });
+    check("画面の代わりに、顔の控えが出る", (await panel()).open);
+    check("画面の話をしない決まりが届く", request.session.instructions.includes("画面はない"));
+    await tone(0.4);
+    await said("開廷！ 原告さん、何があった？");
+    check("書記官が話すと、口が動く", await until(() => shows().includes("t")));
+    await tone(0);
+    await until(async () => !(await state()).busy);
+    check("話し終わると、ふつうの顔で原告を向く", await until(() => robot.at(-1).show === undefined && robot.at(-1).look === "left" && robot.at(-1).led === true), robot.at(-1));
+    await heard("昨日プリンを2個買ったのに、朝には1個もなかった");
+    await clerk("2個も！？ 被告さん、どうだった？");
+    await clear();
+    check("だまるとヒント", !!(await told(/考え中/)));
+    check("残り5秒が、顔に数字で出る", await until(() => shows().includes("n5"), 9000), shows());
+    await shot("count");
+    check("数字は1まで進む", await until(() => shows().includes("n1"), 6000), shows());
+    const pass = await told(/時間切れでパス/);
+    check("パスと一緒に、点数を読み上げてもらう", /原告さん20点、被告さん0点/.test(pass?.content ?? "") && /ラウンド2、原告さん/.test(pass?.content ?? ""), pass);
+    check("ラウンドの変わり目に、顔に点数", await until(() => shows().includes("s20-0")), shows());
+    await shot("score");
+    await clerk("ドンマイ！ 20対0！ 原告さん、ツッコミどうぞ！");
+    await sleep(1700);
+    eyes.mouths = ["still", "moving"];
+    await mic(0.5);
+    check("割り込むと「静粛に！」の顔で、割り込んだ子を向く", await until(() => robot.some((x) => x.show === "q" && x.look === "right"), 3000), shows());
+    await shot("quiet");
+    await mic(0);
+    eyes.mouths = ["still", "still"];
+    check("「静粛に！」は、声でも言う", (await page.evaluate(() => spoken)).includes("静粛に！"));
+    await sleep(2200);
+    await heard("冷蔵庫に名前を書いた紙を貼っていたから、わたしのだと分かる");
+    await clerk("名前つき！ 被告さん、崩せる？");
+    await heard("朝は暗かったので、紙が見えなかった");
+    await clear();
+    await clerk("なるほど、暗かった！");
+    const next = await told(/ここまで/);
+    check("書記官が受けて止まったら、点数と次の人を知らせる", /ラウンド3、原告さんに決め手（得点2倍）/.test(next?.content ?? ""), next);
+    await sleep(1500);
+    check("知らせは1回だけ", (await got()).filter((e) => /ここまで/.test(e.content ?? "")).length === 1);
+    await clerk("最後は2倍！ 原告さん！");
+    await heard("昨日の夜は1個残っていたのを見た");
+    await clerk("決め手！ 被告さん、最後！");
+    await heard("でも今朝ぼくが見たときは2個あった");
+    await clear();
+    await clerk("そこまで！");
+    const s = await state(), win = s.totals[0] > s.totals[1] ? 0 : 1;
+    check("6手で、判決へ", s.plays.length === 6, s);
+    check("勝った子を向いて、顔に勝ち", await until(() => robot.some((x) => x.show === `w${win}` && x.look === ["left", "right"][win]), 15000), robot.slice(-5));
+    await shot("win");
+    const verdict = calls.find((c) => c.name === "/api/voice" && /対/.test(c.body.text))?.body.text;
+    check("判決の声は、点数と勝ちから始まる", verdict?.startsWith(`判決！ ${s.totals.join("対")}で、${["原告", "被告"][win]}の勝ち！`), verdict);
+    check("ルーレットは、罰ゲームをする子を向いて回る", await until(() => robot.some((x) => x.show === "r6" && x.look === ["right", "left"][win]), 9000), robot.slice(-5));
+    await sleep(3000);
+    await shot("spin");
+    check("AI の声が来なくても、罰ゲームを声で言う", await until(async () => (await page.evaluate(() => spoken)).some((t) => /罰ゲームは、.*おしりで自分の名前を書く！ よーい、スタート！/.test(t)), 9000), await page.evaluate(() => spoken));
+    check("罰ゲームの秒数が、顔に出る", await until(() => shows().slice(-1)[0] === "n1", 6000), shows());
+    check("締めの指示が届く", !!(await told(/これにて閉廷/)));
+    check("画面だけの投票とルーレットは出さない", !(await page.locator("#vote.on, #roulette.on").count()));
+    await push({ type: "session.closed", reason: "expired" });
+    await page.click("#close", { timeout: 4000 });
+    check("閉廷すると、控えも閉じる", !(await panel()).open);
+    check("画面のエラーがない", errors.length === 0, errors);
+    await browser.close();
+    server.close();
+    console.log(failed ? `# fail ${failed}` : "# all ok");
+    process.exit(failed ? 1 : 0);
+  }
   await page.click("#open");
   const status = () => page.locator("#status").textContent();
   check("接続して、マイクが始まる", await until(async () => /マイク ON/.test(await status()), 15000), await status());
   check("鍵はサーバーだけが使い、ブラウザの通信には出ない", auth === "Bearer sk-test-not-real" && !JSON.stringify(calls).includes("sk-test"));
   check("Gemini のトークンは取りに行かない", !calls.some((c) => c.name === "/api/token"));
+  if (process.env.ROBOT) return await robotGame();
   check("待つ設定と、待ち方の決まりが届く", request?.session.speech_eagerness === "low" && request.session.instructions.includes("黙っている時間は画面が計っている") && request.session.instructions.includes("３本勝負"));
   check("開廷の一言を頼んである", request?.session.input[0].content[0].text === "開廷してください。");
   await mic(0.5);

@@ -41,6 +41,8 @@ RDK X5 があるとき:
 
 RDK X5 とスタックちゃんは、今までどおり `rdk/start.sh` で使えます（合図を使うには、RDK 側の `rdk/court_eyes.py` もこの版にする）。本体の書き込みは要りません。カメラの映像は OpenAI に送りません。送るのはマイクの声、進行の文章、証拠品ボタンで撮った写真です。
 
+画面を使わないロボット版は `rdk/README.md` の「ロボット版（画面なし）」を参照。
+
 ## 比べ方
 
 大人が、3つの声で同じことをする。
@@ -61,6 +63,7 @@ RDK X5 とスタックちゃんは、今までどおり `rdk/start.sh` で使え
 ```sh
 node --test tests/*.test.mjs
 NODE_PATH=<playwright の node_modules> node tests/gpt-live-e2e.cjs
+ROBOT=1 NODE_PATH=<playwright の node_modules> node tests/gpt-live-e2e.cjs   # ロボット版
 python3 -m unittest tests/test_*.py
 ```
 

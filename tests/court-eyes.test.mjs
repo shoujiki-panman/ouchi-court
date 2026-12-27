@@ -5,6 +5,7 @@ import vm from "node:vm";
 import * as voiceMode from "../public/voice-mode.js";
 import * as duelMode from "../public/duel.js";
 import * as paceMode from "../public/pace.js";
+import * as robotMode from "../public/robot.js";
 import {Floor, DIRECTIONS, takePairing} from "../public/court-eyes.js";
 
 const signal = (left="still",right="still",hands=[0,0]) =>
@@ -90,7 +91,7 @@ test("real game callbacks stop queued audio, discard late handoff, keep the firs
     append(){},remove(){},removeAttribute(){},querySelector:()=>({})});
   const get=id=>{if(!dom.has(id))dom.set(id,el());return dom.get(id)};
   const scope={
-    ...voiceMode,...duelMode,...paceMode,GptLive:class{},Floor,DIRECTIONS,takePairing,URLSearchParams,URL,innerWidth:800,history:{replaceState(){}},
+    ...voiceMode,...duelMode,...paceMode,...robotMode,pointsShow:robotMode.points,GptLive:class{},Floor,DIRECTIONS,takePairing,URLSearchParams,URL,innerWidth:800,history:{replaceState(){}},
     location:{search:"",hash:"#court-eyes="+"a".repeat(32)},performance:{now:()=>clock},
     window:{},document:{getElementById:get,createElement:el,querySelectorAll:()=>[],querySelector:()=>null,body:el()},
     setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},requestAnimationFrame(){},
@@ -143,7 +144,7 @@ test("solo round ignores gestures and respects explicit name corrections",async(
     append(){},remove(){},removeAttribute(){},querySelector:()=>({})});
   const get=id=>{if(!dom.has(id))dom.set(id,el());return dom.get(id)};
   const scope={
-    ...voiceMode,...duelMode,...paceMode,GptLive:class{},Floor,DIRECTIONS,takePairing,URLSearchParams,URL,innerWidth:800,history:{replaceState(){}},
+    ...voiceMode,...duelMode,...paceMode,...robotMode,pointsShow:robotMode.points,GptLive:class{},Floor,DIRECTIONS,takePairing,URLSearchParams,URL,innerWidth:800,history:{replaceState(){}},
     location:{search:"",hash:"#court-eyes="+"a".repeat(32)},performance:{now:()=>clock},
     window:{},document:{getElementById:get,createElement:el,querySelectorAll:()=>[],querySelector:()=>null,body:el()},
     setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},requestAnimationFrame(){},

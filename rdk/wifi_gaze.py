@@ -1,13 +1,24 @@
 """Signed one-way gaze commands with signed robot acknowledgements."""
 import hmac
 import ipaddress
+import re
 import socket
 import struct
 import threading
 import time
 
+SHOWS=re.compile(r"n(?:[1-9]|1[0-5])|s\d{1,3}-\d{1,3}|r(?:\d|1[01])|w[012]|q|t")
+
+def show_packet(show):
+    """n5=count, s80-50=points, r6=roulette stopping at 6, w0=winner, q=quiet, t=talking."""
+    if not SHOWS.fullmatch(show):
+        raise ValueError(show)
+    a,_,b=show[1:].partition("-")
+    return struct.pack(">ccHH",b"D",show[:1].encode(),int(a or 0),int(b or 0))
+
 class WifiGaze:
     expressions=True
+    shows=True
 
     def __init__(self, address, code):
         ip=ipaddress.IPv4Address(address)
@@ -33,7 +44,7 @@ class WifiGaze:
     def sign(self,payload):
         return hmac.digest(self.key,payload,'sha256')[:16]
 
-    def send(self,side,now,face=None):
+    def send(self,side,now,face=None,show=None):
         with self.lock:
             try:
                 for _ in range(8):
@@ -59,6 +70,9 @@ class WifiGaze:
                 # the head or prolong arming. Legacy firmware ignores the second tag.
                 if face in ("smile","wow") and self.armed and now-self.ack<1.2:
                     display=msg[:8]+(b"S" if face=="smile" else b"W")
+                    self.sock.send(display+self.sign(display))
+                if show and self.armed and now-self.ack<1.2:
+                    display=msg[:8]+show_packet(show)
                     self.sock.send(display+self.sign(display))
             except OSError:
                 pass

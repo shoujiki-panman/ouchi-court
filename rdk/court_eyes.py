@@ -3,6 +3,7 @@ import argparse
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import re
 import secrets
 import threading
 import time
@@ -64,6 +65,10 @@ class Gaze:
 CUES = ("hint", "hurry", "order", "pass", "round", "verdict", "dance")
 
 
+# Same grammar as wifi_gaze.show_packet, checked before anything reaches the robot.
+SHOWS = re.compile(r"n(?:[1-9]|1[0-5])|s\d{1,3}-\d{1,3}|r(?:\d|1[01])|w[012]|q|t")
+
+
 class CueRelay:
     """Pass each numbered game cue on once. The body decides how to move."""
     def __init__(self, publish=None):
@@ -113,7 +118,7 @@ def handler(origin, key, vision, gaze, relay=None):
                 return self.respond(403)
             try:
                 n = int(self.headers.get("Content-Length", "0"))
-                if not 1 <= n <= 128:
+                if not 1 <= n <= 160:
                     return self.respond(400)
                 data = json.loads(self.rfile.read(n))
                 side = data["look"]
@@ -122,25 +127,33 @@ def handler(origin, key, vision, gaze, relay=None):
                 if (("cue" in data) != ("n" in data) or ("cue" in data and
                         (cue not in CUES or type(number) is not int or not 0 < number < 2**31))):
                     return self.respond(400)
-                if (set(data) - {"look","face","cue","n"} or side not in ("center", "left", "right")
+                show = data.get("show")
+                if "show" in data and (type(show) is not str or not SHOWS.fullmatch(show)):
+                    return self.respond(400)
+                if type(data.get("led", False)) is not bool:
+                    return self.respond(400)
+                if (set(data) - {"look","face","cue","n","show","led"} or side not in ("center", "left", "right")
                         or ("face" in data and face not in ("smile", "wow"))):
                     return self.respond(400)
             except (KeyError, TypeError, ValueError):
                 return self.respond(400)
             snapshot = vision.snapshot()
             if cue:
-                # The game itself knows whose turn it is, so the camera need not confirm it.
                 relay.send(cue, number)
-            elif not snapshot["fresh"]["face"] or all(v == "unknown" for v in snapshot["mouths"]):
+            # "led": the game itself knows whose turn it is, so the camera need not confirm it.
+            if not cue and not data.get("led") and (not snapshot["fresh"]["face"] or all(v == "unknown" for v in snapshot["mouths"])):
                 seat={"left":0,"right":1}.get(side)
                 if seat is None or not snapshot["fresh"]["body"] or not snapshot["hands"][seat]:
                     side = "center"
             supports_faces = getattr(gaze, "expressions", False)
-            if supports_faces:
+            supports_shows = getattr(gaze, "shows", False)
+            if supports_shows:
+                gaze.send(side, time.monotonic(), face, show)
+            elif supports_faces:
                 gaze.send(side, time.monotonic(), face)
             else:
                 gaze.send(side, time.monotonic())
-            self.respond(200, dict(snapshot, output=gaze.status, expressions=supports_faces, cues=True))
+            self.respond(200, dict(snapshot, output=gaze.status, expressions=supports_faces, shows=supports_shows, cues=True))
     return Handler
 
 
